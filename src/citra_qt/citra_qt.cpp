@@ -4824,6 +4824,9 @@ void GMainWindow::RetranslateStatusBar() {
 
 #ifdef ENABLE_DISCORD_RPC
 void GMainWindow::SetDiscordEnabled([[maybe_unused]] bool state) {
+#ifdef ENABLE_MM3D_PRESENTATION
+    state = false;
+#endif
     if (state) {
         discord_rpc = std::make_unique<DiscordRPC::DiscordImpl>(system);
     } else {

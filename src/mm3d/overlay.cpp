@@ -26,6 +26,7 @@
 #include "common/android_utils.h"
 #endif
 #include "mm3d/diagnostics.h"
+#include "mm3d/discord_area.h"
 #include "mm3d/layout_reset.h"
 #include "mm3d/shader_cache_reset.h"
 #include "mm3d/titles.h"
@@ -111,6 +112,8 @@ void ApplyFrameInterpolation(bool enabled, bool cpu_vertices) {
              enabled, cpu_vertices ? "CPU" : "GPU");
 }
 void ApplyPresentationSettings(const Settings& settings) {
+    DiscordArea::enabled.store(settings.discord_presence);
+    DiscordArea::show_area.store(settings.discord_show_area);
     ApplyFrameInterpolation(settings.interpolation_60fps, settings.interpolation_cpu_vertices);
     HudAdjustments::Apply(settings.player_hud);
     PlayerHud::ApplyRupeeKeys(settings.rupee_keys);
@@ -1046,6 +1049,17 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
             if(ImGui::Checkbox("Show frame rate",&state.settings.show_performance))
                 state.settings.Save(state.directory+"presentation.json");
             settings_size_control();
+            if(ImGui::Checkbox("Discord status",&state.settings.discord_presence)) {
+                DiscordArea::enabled.store(state.settings.discord_presence);
+                state.settings.Save(state.directory+"presentation.json");
+            }
+            hover_help("Shows in the Discord desktop app that you are playing. Updates after you resume the game.");
+            if(state.settings.discord_presence) {
+                if(ImGui::Checkbox("Show current area on Discord",&state.settings.discord_show_area)) {
+                    DiscordArea::show_area.store(state.settings.discord_show_area);
+                    state.settings.Save(state.directory+"presentation.json");
+                }
+            }
             // The USA game has English, French and Spanish; Europe adds German and Italian.
             const bool europe=Titles::Selected().load()==Titles::Europe;
             constexpr int usa_languages[]={1,2,5};

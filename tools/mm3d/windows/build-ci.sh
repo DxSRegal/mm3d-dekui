@@ -11,7 +11,7 @@ cmake -S . -B build-windows -G Ninja \
   -DENABLE_MM3D_PRESENTATION=ON -DENABLE_MM3D_GAME_FOLDER=ON \
   -DENABLE_QT=ON -DENABLE_VULKAN=ON \
   -DENABLE_LIBRETRO=OFF -DENABLE_ROOM_STANDALONE=OFF \
-  -DENABLE_DISCORD_RPC=OFF -DENABLE_QT_UPDATE_CHECKER=OFF
+  -DENABLE_DISCORD_RPC=ON -DENABLE_QT_UPDATE_CHECKER=OFF
 cmake --build build-windows --parallel 4
 ctest --test-dir build-windows -C Release --output-on-failure
 cmake --build build-windows --target bundle --parallel 4

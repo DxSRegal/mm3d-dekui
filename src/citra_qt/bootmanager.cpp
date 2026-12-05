@@ -29,6 +29,9 @@
 #include "mm3d/input_latency.h"
 #include "mm3d/player_settings.h"
 #include "core/hle/service/cfg/cfg.h"
+#ifdef ENABLE_DISCORD_RPC
+#include "citra_qt/mm3d_discord.h"
+#endif
 #endif
 #include "input_common/motion_emu.h"
 #include "video_core/custom_textures/custom_tex_manager.h"
@@ -115,6 +118,9 @@ void EmuThread::run() {
     // next execution step.
     bool was_active = false;
 #ifdef ENABLE_MM3D_PRESENTATION
+#ifdef ENABLE_DISCORD_RPC
+    MM3D::DiscordPresence discord_presence;
+#endif
     auto game_language_config = Service::CFG::GetModule(system);
     MM3D::PlayerSettings::game_language.store(game_language_config->GetSystemLanguage());
     MM3D::PlayerSettings::game_language_status.store(0);
@@ -139,6 +145,9 @@ void EmuThread::run() {
     while (!stop_run) {
 #ifdef ENABLE_MM3D_PRESENTATION
         apply_game_language();
+#ifdef ENABLE_DISCORD_RPC
+        discord_presence.Tick(system);
+#endif
 #endif
         if (running) {
             if (!was_active)

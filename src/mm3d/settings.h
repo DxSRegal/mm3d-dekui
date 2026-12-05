@@ -87,6 +87,8 @@ struct Settings {
     float dialogue_indicator_x = 0.f, dialogue_indicator_y = 0.f;
     bool indicator = true;
     bool show_performance = false;
+    bool discord_presence = false;
+    bool discord_show_area = true;
     bool show_startup_settings_hint = true;
     bool widescreen = false;
     float camera_zoom_out = 1.f;

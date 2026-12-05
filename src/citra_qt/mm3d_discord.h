@@ -2,9 +2,11 @@
 #pragma once
 #include <chrono>
 #include <optional>
+#include <string>
 #include <discord_rpc.h>
 #include "common/logging/log.h"
 #include "core/core.h"
+#include "core/hle/service/hid/hid.h"
 #include "core/memory.h"
 #include "mm3d/discord_area.h"
 
@@ -26,7 +28,7 @@ public:
             return;
         }
         const bool area = DiscordArea::show_area.load();
-        if (active && area == last_area && now - last_check < std::chrono::seconds(5))
+        if (active && now - last_check < std::chrono::seconds(5))
             return;
         last_check = now;
         if (!active) {
@@ -36,18 +38,25 @@ public:
                           std::chrono::system_clock::now().time_since_epoch())
                           .count();
             active = true;
-            last_scene.reset();
+            last_shown.clear();
         }
         const int scene = area ? current : DiscordArea::Menu;
-        if (last_scene == scene && area == last_area)
-            return;
-        last_scene = scene;
-        last_area = area;
-
         const auto text = DiscordArea::Describe(scene);
+        std::string details = area ? text.activity : "Rettet Termina";
+        std::string state = area ? text.area : "";
+        // Hearts and rupees only mean something once a save is being played.
+        if (DiscordArea::show_stats.load() && current != DiscordArea::Menu && !stats.empty())
+            state += (state.empty() ? "" : " · ") + stats;
+        if (away)
+            details = "AFK – macht gerade Pause";
+
+        const std::string shown = details + '\n' + state;
+        if (shown == last_shown)
+            return;
+        last_shown = shown;
         DiscordRichPresence presence{};
-        presence.details = area ? text.activity : "Rettet Termina";
-        presence.state = area ? text.area : nullptr;
+        presence.details = details.c_str();
+        presence.state = state.empty() ? nullptr : state.c_str();
         presence.largeImageKey = "logo";
         presence.largeImageText = "Dekui";
         presence.startTimestamp = started;
@@ -62,6 +71,13 @@ private:
         } guest{system.Memory()};
         const auto state = DiscordArea::ReadState(guest);
         current = tracker.Update(state);
+        stats = DiscordArea::ReadStats(guest);
+        if (const auto hid = Service::HID::GetModule(system)) {
+            const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(
+                                     std::chrono::steady_clock::now().time_since_epoch())
+                                     .count();
+            away = idle.Update(hid->GetState().hex, seconds);
+        }
         if (state.type != logged.type || state.scene != logged.scene) {
             logged = state;
             LOG_INFO(Frontend, "Discord area: state={} scene={} shown={}", state.type,
@@ -77,9 +93,10 @@ private:
         active = false;
     }
 
-    bool active = false, last_area = true;
+    bool active = false, away = false;
     s64 started = 0;
-    std::optional<int> last_scene;
+    std::string last_shown, stats;
+    DiscordArea::Idle idle;
     std::chrono::steady_clock::time_point last_check{}, last_poll{};
     DiscordArea::Tracker tracker;
     DiscordArea::State logged;

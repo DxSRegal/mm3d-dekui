@@ -89,6 +89,7 @@ struct Settings {
     bool show_performance = false;
     bool discord_presence = false;
     bool discord_show_area = true;
+    bool discord_show_stats = true;
     bool show_startup_settings_hint = true;
     bool widescreen = false;
     float camera_zoom_out = 1.f;

@@ -114,6 +114,7 @@ void ApplyFrameInterpolation(bool enabled, bool cpu_vertices) {
 void ApplyPresentationSettings(const Settings& settings) {
     DiscordArea::enabled.store(settings.discord_presence);
     DiscordArea::show_area.store(settings.discord_show_area);
+    DiscordArea::show_stats.store(settings.discord_show_stats);
     ApplyFrameInterpolation(settings.interpolation_60fps, settings.interpolation_cpu_vertices);
     HudAdjustments::Apply(settings.player_hud);
     PlayerHud::ApplyRupeeKeys(settings.rupee_keys);
@@ -1057,6 +1058,10 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
             if(state.settings.discord_presence) {
                 if(ImGui::Checkbox("Show current area on Discord",&state.settings.discord_show_area)) {
                     DiscordArea::show_area.store(state.settings.discord_show_area);
+                    state.settings.Save(state.directory+"presentation.json");
+                }
+                if(ImGui::Checkbox("Show hearts and rupees on Discord",&state.settings.discord_show_stats)) {
+                    DiscordArea::show_stats.store(state.settings.discord_show_stats);
                     state.settings.Save(state.directory+"presentation.json");
                 }
             }

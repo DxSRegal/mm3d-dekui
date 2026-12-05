@@ -2,11 +2,12 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <string>
 #include <optional>
 
 // Discord Rich Presence: settings flags, current-scene lookup and German texts.
 namespace MM3D::DiscordArea {
-inline std::atomic<bool> enabled{false}, show_area{true};
+inline std::atomic<bool> enabled{false}, show_area{true}, show_stats{true};
 
 struct Text {
     const char* activity;
@@ -77,6 +78,45 @@ public:
 private:
     bool in_game = false, file_selected = false;
     int area = Menu;
+};
+
+// Current health, maximum health and wallet in the save data (16 units per heart).
+// Empty if the values are unreadable or implausible.
+template <class M>
+std::string ReadStats(M& m) {
+    const auto max_word = m.Read(0x775310), health_word = m.Read(0x775314),
+               wallet_word = m.Read(0x775318);
+    if (!max_word || !health_word || !wallet_word)
+        return {};
+    const unsigned max = *max_word >> 16, health = *health_word & 0xffff,
+                   rupees = *wallet_word & 0xffff;
+    if (max < 16 || max > 20 * 16 || health > max || rupees > 9999)
+        return {};
+    const auto hearts = [](unsigned units) {
+        static constexpr const char* part[] = {"", ",25", ",5", ",75"};
+        const unsigned quarters = (units + 3) / 4;
+        return std::to_string(quarters / 4) + part[quarters % 4];
+    };
+    return hearts(health) + "/" + hearts(max) + " Herzen · " + std::to_string(rupees) +
+           (rupees == 1 ? " Rubin" : " Rubine");
+}
+
+// No button or stick direction for this long counts as away.
+class Idle {
+public:
+    static constexpr long long Limit = 5 * 60;
+    bool Update(std::uint32_t buttons, long long seconds) {
+        if (!started || buttons != previous || buttons)
+            since = seconds;
+        started = true;
+        previous = buttons;
+        return seconds - since >= Limit;
+    }
+
+private:
+    bool started = false;
+    std::uint32_t previous = 0;
+    long long since = 0;
 };
 
 // Scene numbers follow Project Restoration's game/scene.h.

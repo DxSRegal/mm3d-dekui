@@ -35,7 +35,8 @@ inline QString Root() {
 inline QString FindRom(const QString& root) {
     QStringList candidates;
     // The game may sit in the "rom" folder or beside the application.
-    for (const auto& folder : {root + QStringLiteral("/rom"), root}) {
+    const QStringList folders{root + QStringLiteral("/rom"), root};
+    for (const auto& folder : folders) {
         for (const auto& file : QDir(folder).entryInfoList(QDir::Files, QDir::Name)) {
             const auto suffix=file.suffix().toLower();
             if(suffix==QStringLiteral("cci") || suffix==QStringLiteral("3ds"))

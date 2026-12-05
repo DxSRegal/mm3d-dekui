@@ -25,6 +25,11 @@ def check(package):
                         'assert graphical_setup.RESOURCES.is_dir()'],
                        cwd=tmp, env=env, check=True, timeout=30)
         subprocess.run([str(python), '-E', '-s', '-B', str(root / 'tools/mm3d/package_setup_check.py')], cwd=tmp, check=True, timeout=30)
+        # Every library of the video plugin must come from the package or Windows itself.
+        subprocess.run([str(python), '-B', '-c',
+                        'import ctypes, os, sys; os.add_dll_directory(sys.argv[1]); ctypes.WinDLL(sys.argv[2])',
+                        str(root), str(root / 'plugins/multimedia/ffmpegmediaplugin.dll')],
+                       cwd=tmp, env=env, check=True, timeout=60)
         helper = root / 'tools/mm3d/graphical_setup.py'
         subprocess.run([str(python), '-B', str(helper), '--help'],
                        cwd=tmp, env=env, check=True, timeout=30)

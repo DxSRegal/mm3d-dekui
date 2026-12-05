@@ -17,6 +17,14 @@ ctest --test-dir build-windows -C Release --output-on-failure
 cmake --build build-windows --target bundle --parallel 4
 # MSYS2 SDL2 is sdl2-compat, which loads SDL3.dll at runtime; dependency scanning misses it.
 cp /ucrt64/bin/SDL3.dll build-windows/bundle/
+# MSYS2's Qt has no Windows video backend, only the FFmpeg one that bundling removes.
+# Ship it with its libraries so the start screen video can play.
+video_plugin=/ucrt64/share/qt6/plugins/multimedia/ffmpegmediaplugin.dll
+mkdir -p build-windows/bundle/plugins/multimedia
+cp "$video_plugin" build-windows/bundle/plugins/multimedia/
+ldd "$video_plugin" | awk '$3 ~ /^\/ucrt64\/bin\// {print $3}' | while read -r dll; do
+  [ -e "build-windows/bundle/$(basename "$dll")" ] || cp "$dll" build-windows/bundle/
+done
 mkdir -p build-windows/bundle/licenses
 cp -R /ucrt64/share/licenses/. build-windows/bundle/licenses/
 python tools/mm3d/windows_python.py build-windows/python-embed.zip

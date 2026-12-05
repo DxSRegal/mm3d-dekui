@@ -8,6 +8,8 @@
 // Discord Rich Presence: settings flags, current-scene lookup and German texts.
 namespace MM3D::DiscordArea {
 inline std::atomic<bool> enabled{false}, show_area{true}, show_stats{true};
+// Counts mouse, touch and keyboard events on the game window, for AFK detection.
+inline std::atomic<std::uint32_t> input_events{0};
 
 struct Text {
     const char* activity;
@@ -58,6 +60,10 @@ inline bool ProvesGameplay(int scene) {
 // Feed every observed state; returns Menu until a file was picked.
 class Tracker {
 public:
+    // A loaded save state resumes gameplay without passing the file select screen.
+    void StateLoaded() {
+        file_selected = true;
+    }
     int Update(const State& state) {
         if (state.type == 3 || state.type == 5) {
             in_game = file_selected = false;
@@ -97,25 +103,53 @@ std::string ReadStats(M& m) {
         const unsigned quarters = (units + 3) / 4;
         return std::to_string(quarters / 4) + part[quarters % 4];
     };
-    return hearts(health) + "/" + hearts(max) + " Herzen · " + std::to_string(rupees) +
-           (rupees == 1 ? " Rubin" : " Rubine");
+    std::string out = hearts(health) + "/" + hearts(max) + " Herzen · " +
+                      std::to_string(rupees) + (rupees == 1 ? " Rubin" : " Rubine");
+    // 24 mask inventory slots; item ids 0x32..0x49 are masks, 0xff is empty.
+    unsigned masks = 0;
+    for (std::uint32_t at = 0x77536c; at < 0x77536c + 24; at += 4) {
+        const auto word = m.Read(at);
+        if (!word)
+            return out;
+        for (int byte = 0; byte < 4; ++byte) {
+            const unsigned id = (*word >> (byte * 8)) & 255;
+            masks += id >= 0x32 && id <= 0x49;
+        }
+    }
+    return out + " · " + std::to_string(masks) + (masks == 1 ? " Maske" : " Masken");
+}
+
+inline constexpr const char* AwayTexts[] = {
+    "Der Mond wartet nicht",
+    "Noch drei Tage ...",
+    "Die Zeit läuft. Du nicht.",
+    "Der Mond schaut schon komisch.",
+    "Nicht mal die Zeit wartet auf dich.",
+};
+constexpr unsigned AwayTextCount = sizeof(AwayTexts) / sizeof(AwayTexts[0]);
+
+// Next text index from a random number, never repeating the previous one.
+inline unsigned NextAwayText(unsigned previous, unsigned random) {
+    return (previous + 1 + random % (AwayTextCount - 1)) % AwayTextCount;
 }
 
 // No button or stick direction for this long counts as away.
 class Idle {
 public:
     static constexpr long long Limit = 5 * 60;
-    bool Update(std::uint32_t buttons, long long seconds) {
-        if (!started || buttons != previous || buttons)
+    // buttons: held buttons and stick directions; events: running count of other input.
+    bool Update(std::uint32_t buttons, long long seconds, std::uint32_t events = 0) {
+        if (!started || buttons != previous || buttons || events != previous_events)
             since = seconds;
         started = true;
         previous = buttons;
+        previous_events = events;
         return seconds - since >= Limit;
     }
 
 private:
     bool started = false;
-    std::uint32_t previous = 0;
+    std::uint32_t previous = 0, previous_events = 0;
     long long since = 0;
 };
 

@@ -26,6 +26,13 @@
 #ifdef ENABLE_MM3D_PRESENTATION
 #include "mm3d/texture_picker.h"
 #include "mm3d/diagnostics.h"
+#include "mm3d/discord_area.h"
+#include "mm3d/quick_states.h"
+#include "mm3d/titles.h"
+#include "core/savestate.h"
+#include "common/file_util.h"
+#include <QDir>
+#include <cstdlib>
 #include "mm3d/input_latency.h"
 #include "mm3d/player_settings.h"
 #include "core/hle/service/cfg/cfg.h"
@@ -112,6 +119,16 @@ void EmuThread::run() {
     }
 
     system.RegisterCoreLoopThreadId();
+#ifdef ENABLE_MM3D_PRESENTATION
+    // Keep emulator save states next to the program, where they are easy to find.
+    const QString state_directory =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/Zwischenspeicher");
+    if (QDir().mkpath(state_directory))
+        FileUtil::UpdateUserPath(FileUtil::UserPath::StatesDir, state_directory.toStdString());
+    else
+        LOG_ERROR(Frontend, "Unable to create the save state folder");
+    std::chrono::steady_clock::time_point last_state_scan{};
+#endif
 
     // Holds whether the cpu was running during the last iteration,
     // so that the DebugModeLeft signal can be emitted before the
@@ -128,6 +145,8 @@ void EmuThread::run() {
         using namespace MM3D::PlayerSettings;
         const int requested = set_game_language.exchange(-1);
         if (!SupportedLanguage(requested)) return;
+        // Loading a save state recreates the system services.
+        game_language_config=Service::CFG::GetModule(system);
         const auto old_language=game_language_config->GetSystemLanguage();
         game_language_config->SetSystemLanguage(static_cast<Service::CFG::SystemLanguage>(requested));
         if(game_language_config->GetSystemLanguage()!=requested) {
@@ -145,6 +164,34 @@ void EmuThread::run() {
     while (!stop_run) {
 #ifdef ENABLE_MM3D_PRESENTATION
         apply_game_language();
+        namespace States = MM3D::QuickStates;
+        if (const int request = running ? States::request.exchange(0) : 0) {
+            const u32 slot = static_cast<u32>(std::abs(request));
+            const bool load = request < 0;
+            if (slot >= 1 && slot <= States::Slots && (!load || States::loadable[slot - 1])) {
+                const bool sent = system.SendSignal(
+                    load ? Core::System::Signal::Load : Core::System::Signal::Save, slot);
+#ifdef ENABLE_DISCORD_RPC
+                if (sent && load)
+                    discord_presence.StateLoaded();
+#else
+                (void)sent;
+#endif
+            }
+            last_state_scan = {};
+        }
+        if (const auto now = std::chrono::steady_clock::now();
+            now - last_state_scan >= std::chrono::seconds(1)) {
+            last_state_scan = now;
+            for (u32 slot = 1; slot <= States::Slots; ++slot) {
+                const auto info =
+                    Core::GetSaveStateInfo(MM3D::Titles::Selected().load(), 0, slot);
+                const bool exists = info.slot == slot;
+                States::saved_at[slot - 1] = exists ? static_cast<long long>(info.time) : 0;
+                States::loadable[slot - 1] =
+                    exists && info.status == Core::SaveStateInfo::ValidationStatus::OK;
+            }
+        }
 #ifdef ENABLE_DISCORD_RPC
         discord_presence.Tick(system);
 #endif
@@ -577,6 +624,9 @@ void GRenderWindow::closeEvent(QCloseEvent* event) {
 
 void GRenderWindow::keyPressEvent(QKeyEvent* event) {
 #ifdef ENABLE_MM3D_PRESENTATION
+    MM3D::DiscordArea::input_events.fetch_add(1);
+#endif
+#ifdef ENABLE_MM3D_PRESENTATION
     if (!is_secondary && (event->key() == Qt::Key_F1
 #ifndef ENABLE_MM3D_GAME_FOLDER
         || event->key() == Qt::Key_F2
@@ -624,6 +674,9 @@ void GRenderWindow::keyReleaseEvent(QKeyEvent* event) {
 
 void GRenderWindow::mousePressEvent(QMouseEvent* event) {
 #ifdef ENABLE_MM3D_PRESENTATION
+    MM3D::DiscordArea::input_events.fetch_add(1);
+#endif
+#ifdef ENABLE_MM3D_PRESENTATION
     if (!is_secondary) {
         const auto [x, y] = ScaleTouch(event->position());
         if (MM3D::Pointer(x, y, event->button() == Qt::LeftButton ? 0 : 1, true)) {
@@ -652,6 +705,9 @@ void GRenderWindow::mousePressEvent(QMouseEvent* event) {
 }
 
 void GRenderWindow::mouseMoveEvent(QMouseEvent* event) {
+#ifdef ENABLE_MM3D_PRESENTATION
+    MM3D::DiscordArea::input_events.fetch_add(1);
+#endif
 #ifdef ENABLE_MM3D_PRESENTATION
     if (!is_secondary) {
         const auto [x, y] = ScaleTouch(event->position());
@@ -704,6 +760,9 @@ void GRenderWindow::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void GRenderWindow::TouchBeginEvent(const QTouchEvent* event) {
+#ifdef ENABLE_MM3D_PRESENTATION
+    MM3D::DiscordArea::input_events.fetch_add(1);
+#endif
 #ifdef ENABLE_MM3D_GAME_FOLDER
     if(!is_secondary && !event->points().isEmpty()) {
         const auto [x,y]=ScaleTouch(event->points().first().position());
@@ -718,6 +777,9 @@ void GRenderWindow::TouchBeginEvent(const QTouchEvent* event) {
 }
 
 void GRenderWindow::TouchUpdateEvent(const QTouchEvent* event) {
+#ifdef ENABLE_MM3D_PRESENTATION
+    MM3D::DiscordArea::input_events.fetch_add(1);
+#endif
 #ifdef ENABLE_MM3D_GAME_FOLDER
     if(!is_secondary && !event->points().isEmpty()) {
         const auto [x,y]=ScaleTouch(event->points().first().position());

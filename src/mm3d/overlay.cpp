@@ -30,6 +30,7 @@
 #include "mm3d/layout_reset.h"
 #include "mm3d/shader_cache_reset.h"
 #include "mm3d/titles.h"
+#include "mm3d/quick_states.h"
 #include "mm3d/classic_saving.h"
 #include "mm3d/classic_double_time.h"
 #include "mm3d/audio_capture.h"
@@ -1060,7 +1061,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                     DiscordArea::show_area.store(state.settings.discord_show_area);
                     state.settings.Save(state.directory+"presentation.json");
                 }
-                if(ImGui::Checkbox("Show hearts and rupees on Discord",&state.settings.discord_show_stats)) {
+                if(ImGui::Checkbox("Show hearts, rupees and masks on Discord",&state.settings.discord_show_stats)) {
                     DiscordArea::show_stats.store(state.settings.discord_show_stats);
                     state.settings.Save(state.directory+"presentation.json");
                 }
@@ -1285,6 +1286,52 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
             if(ImGui::BeginTabItem("Restoration")){restoration_controls();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("QOL")){qol_controls();ImGui::EndTabItem();}
 #ifndef __ANDROID__
+            if(ImGui::BeginTabItem("Zwischenspeicher")) {
+                ImGui::TextWrapped("ACHTUNG: Zwischenspeichern ist nicht sicher! Speichere, wenn möglich, lieber im Spiel (Eulenstatue oder Hymne der Zeit).");
+                ImGui::TextWrapped("Die Dateien liegen im Ordner 'Zwischenspeicher' neben Dekui.exe und bleiben nach dem Beenden erhalten. Nach einem Dekui-Update lassen sich alte Zwischenspeicher nicht mehr laden.");
+                ImGui::Separator();
+                static int confirm_slot=0;
+                bool ask_save=false,ask_load=false;
+                for(int slot=1;slot<=QuickStates::Slots;++slot) {
+                    ImGui::PushID(slot);
+                    const long long time=QuickStates::saved_at[slot-1].load();
+                    const bool loadable=QuickStates::loadable[slot-1].load();
+                    const auto when=time?QDateTime::fromSecsSinceEpoch(time).toString("dd.MM.yyyy HH:mm").toStdString():std::string("leer");
+                    ImGui::Text("Platz %d: %s%s",slot,when.c_str(),time&&!loadable?" (von anderer Dekui-Version)":"");
+                    if(ImGui::Button("Speichern")){confirm_slot=slot;ask_save=true;}
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(!loadable);
+                    if(ImGui::Button("Laden")){confirm_slot=slot;ask_load=true;}
+                    ImGui::EndDisabled();
+                    ImGui::PopID();
+                }
+                if(ask_save)ImGui::OpenPopup("Wirklich zwischenspeichern?");
+                if(ask_load)ImGui::OpenPopup("Wirklich laden?");
+                if(ImGui::BeginPopupModal("Wirklich zwischenspeichern?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                    ImGui::Text("Platz %d wird gespeichert (vorhandener Inhalt wird überschrieben).",confirm_slot);
+                    ImGui::TextUnformatted("Dieses Speichern ist NICHT sicher und kann kaputtgehen.");
+                    ImGui::TextUnformatted("Speichere, wenn möglich, lieber im Spiel.");
+                    if(ImGui::Button("Trotzdem speichern")) {
+                        QuickStates::request.store(confirm_slot);
+                        ImGui::CloseCurrentPopup();
+                        ToggleOverlay();
+                    }
+                    ImGui::SameLine();if(ImGui::Button("Abbrechen"))ImGui::CloseCurrentPopup();
+                    ImGui::EndPopup();
+                }
+                if(ImGui::BeginPopupModal("Wirklich laden?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                    ImGui::Text("Platz %d wird geladen.",confirm_slot);
+                    ImGui::TextUnformatted("Alles seit dem letzten Speichern geht verloren.");
+                    if(ImGui::Button("Laden")) {
+                        QuickStates::request.store(-confirm_slot);
+                        ImGui::CloseCurrentPopup();
+                        ToggleOverlay();
+                    }
+                    ImGui::SameLine();if(ImGui::Button("Abbrechen"))ImGui::CloseCurrentPopup();
+                    ImGui::EndPopup();
+                }
+                ImGui::EndTabItem();
+            }
             // Opt-in support tools for packaged builds. Never persist this flag in
             // presentation.json or expose the editor's game-modifying controls.
             static const bool diagnostics_enabled =

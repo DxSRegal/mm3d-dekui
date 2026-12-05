@@ -15,6 +15,8 @@ cmake -S . -B build-windows -G Ninja \
 cmake --build build-windows --parallel 4
 ctest --test-dir build-windows -C Release --output-on-failure
 cmake --build build-windows --target bundle --parallel 4
+# MSYS2 SDL2 is sdl2-compat, which loads SDL3.dll at runtime; dependency scanning misses it.
+cp /ucrt64/bin/SDL3.dll build-windows/bundle/
 mkdir -p build-windows/bundle/licenses
 cp -R /ucrt64/share/licenses/. build-windows/bundle/licenses/
 python tools/mm3d/windows_python.py build-windows/python-embed.zip

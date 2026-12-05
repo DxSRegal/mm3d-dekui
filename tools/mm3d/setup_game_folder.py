@@ -93,7 +93,7 @@ def extract(rom, output, entry=None):
 
 def setup(root, restoration, selected_rom=None, copy_game=True):
     rom = selected_rom or root/'game/mm3d.cci'
-    if not copy_game and rom.resolve().parent != root.resolve() and rom.resolve() != (root/'game/mm3d.cci').resolve():
+    if not copy_game and rom.resolve().parent not in (root.resolve(), (root/'rom').resolve()) and rom.resolve() != (root/'game/mm3d.cci').resolve():
         raise ValueError('Place the game beside the application before starting setup.')
     layout_policy = layout_migration.policy(RESOURCES)
     entry = validate(rom)

@@ -6,9 +6,13 @@
 #include <fmt/format.h>
 #include "video_core/renderer_vulkan/vk_platform.h"
 namespace Vulkan { class Instance; }
+struct ImDrawData;
 namespace MM3D {
 class Overlay {
 public:
+    Overlay(); // Settings menu only, without a renderer; see SettingsMenu.
+    const ImDrawData* DrawMenu(unsigned width, unsigned height);
+    bool MenuClosed() const;
     Overlay(const Vulkan::Instance& instance, vk::Format format, unsigned image_count,
             std::mutex* submit_mutex = nullptr);
     ~Overlay(); // caller must drain GPU and join the presentation thread first
@@ -17,6 +21,9 @@ public:
     void Presented();
 private:
     struct Impl;
+    static void CreateContext(Impl& state);
+    static void LoadState(Impl& state);
+    void Frame(unsigned width, unsigned height);
     std::unique_ptr<Impl> impl;
 };
 } // namespace MM3D

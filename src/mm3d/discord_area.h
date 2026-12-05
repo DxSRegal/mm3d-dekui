@@ -75,8 +75,8 @@ public:
         }
         if (!in_game)
             return Menu;
-        // Day transitions and save screens keep the last area.
-        if (state.type == 4 && state.scene >= 0)
+        // Day transitions, save screens and cutscene stages keep the last area.
+        if (state.type == 4 && state.scene >= 0 && state.scene != 0x08)
             area = state.scene;
         return area;
     }
@@ -153,6 +153,13 @@ private:
     long long since = 0;
 };
 
+inline Text Describe(int scene);
+
+// First Discord line: only the place.
+inline std::string Location(int scene) {
+    return scene == Menu ? "Im Hauptmenü" : Describe(scene).area;
+}
+
 // Scene numbers follow Project Restoration's game/scene.h.
 inline Text Describe(int scene) {
     constexpr const char* Town = "Erkundet die Stadt";
@@ -211,6 +218,36 @@ inline Text Describe(int scene) {
     case 0x52: return {Indoor, "Deku-Schrein"};
     case 0x33: case 0x4c: return {Indoor, "Höhle der Zoras"};
     case 0x64: return {Wild, "Wälder der Mysterien"};
+    case 0x0a: return {Indoor, "Trankladen"};
+    case 0x11: return {"Spielt eine Runde", "Honey & Darlings Laden"};
+    case 0x12: return {Indoor, "Haus des Bürgermeisters"};
+    case 0x17: return {"Spielt eine Runde", "Schatzkisten-Spiel"};
+    case 0x1a: return {Indoor, "Weg nach Termina"};
+    case 0x20: return {"Spielt eine Runde", "Schießbude in Unruh-Stadt"};
+    case 0x24: return {"Spielt eine Runde", "Schießbude im Sumpf"};
+    case 0x27: return {Dungeon, "Spinnenhaus im Sumpf"};
+    case 0x28: return {Dungeon, "Spinnenhaus am Meer"};
+    case 0x2a: case 0x3f: case 0x47: case 0x66: return {"Stellt sich einer Prüfung", "Auf dem Mond"};
+    case 0x2c: return {Indoor, "Bergschmiede"};
+    case 0x2e: return {Indoor, "Postamt"};
+    case 0x2f: return {Indoor, "Meeresforschungslabor"};
+    case 0x30: return {Indoor, "Dampés Haus"};
+    case 0x32: return {Indoor, "Goronen-Schrein"};
+    case 0x34: return {Indoor, "Handelsposten"};
+    case 0x3c: return {Indoor, "Fischerhütte"};
+    case 0x3d: return {Indoor, "Goronen-Laden"};
+    case 0x41: return {"Spielt eine Runde", "Hunderennbahn"};
+    case 0x42: return {Indoor, "Hühnerhof"};
+    case 0x4a: return {Wild, "Stromschnellen"};
+    case 0x4e: return {"Gruselt sich ein wenig", "Goronen-Friedhof"};
+    case 0x4f: return {"Schleicht herum", "Sakons Versteck"};
+    case 0x51: return {"Gruselt sich ein wenig", "Geisterhütte"};
+    case 0x55: return {Indoor, "Spieluhrhaus"};
+    case 0x57: return {Indoor, "Touristen-Information"};
+    case 0x60: return {Dungeon, "Geheimer Schrein"};
+    case 0x62: return {Wild, "Schädelbucht"};
+    case 0x65: return {Wild, "Verlorene Wälder"};
+    case 0x69: return {Indoor, "Bei den Giganten"};
     default: return {"Reist durch Termina", "Irgendwo in Termina"};
     }
 }

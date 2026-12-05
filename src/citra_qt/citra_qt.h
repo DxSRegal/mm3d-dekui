@@ -173,6 +173,9 @@ private:
 
     bool LoadROM(const QString& filename);
     void BootGame(const QString& filename);
+#ifdef ENABLE_MM3D_GAME_FOLDER
+    void ShowStartScreen();
+#endif
     void ShutdownGame();
 
 #ifdef ENABLE_DISCORD_RPC
@@ -390,6 +393,9 @@ private:
     QString game_title;
     // The path to the game currently running
     QString game_path;
+#ifdef ENABLE_MM3D_GAME_FOLDER
+    QWidget* start_screen = nullptr;
+#endif
     // The title id of the game currently running
     u64 game_title_id;
 

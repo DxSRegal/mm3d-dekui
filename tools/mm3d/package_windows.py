@@ -11,6 +11,14 @@ import zipfile
 from package_deck import ROOT, SCRIPTS
 
 
+PLAYER_FOLDERS = {
+    'rom': 'Hier kommt deine eigene Spieldatei (.3ds oder .cci) hinein. Nur eine Datei.',
+    'theme/fonts': 'Hier kommt deine Schriftart (.otf oder .ttf) hinein.',
+    'theme/logo': 'Hier kommt dein Logo (.png) fuer das Startfenster hinein.',
+    'theme/video': 'Hier kommt dein Hintergrundvideo (.mp4) fuer das Startfenster hinein.',
+}
+
+
 def package(bundle, output, python_archive):
     verify_layout_policy(ROOT / 'resources/mm3d')
     if output.exists():
@@ -51,6 +59,10 @@ def package(bundle, output, python_archive):
         notices = bundle / 'licenses'
         if notices.is_dir():
             shutil.copytree(notices, root / 'licenses/toolchain')
+        # Empty places for the player's own files; a note keeps each folder in the archive.
+        for folder, note in PLAYER_FOLDERS.items():
+            (root / folder).mkdir(parents=True)
+            (root / folder / 'README.txt').write_text(note + '\n', encoding='utf-8')
         output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
             for p in sorted(root.rglob('*')):

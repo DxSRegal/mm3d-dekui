@@ -50,13 +50,12 @@ public:
             active = true;
             last_shown.clear();
         }
-        const int scene = area ? current : DiscordArea::Menu;
-        const auto text = DiscordArea::Describe(scene);
-        std::string details = area ? text.activity : "Rettet Termina";
-        std::string state = area ? text.area : "";
+        // First line: the place, or an away line. Second line: hearts, rupees and masks.
+        std::string details = area ? DiscordArea::Location(current) : "Rettet Termina";
+        std::string state;
         // Hearts and rupees only mean something once a save is being played.
-        if (DiscordArea::show_stats.load() && current != DiscordArea::Menu && !stats.empty())
-            state += (state.empty() ? "" : " · ") + stats;
+        if (DiscordArea::show_stats.load() && current != DiscordArea::Menu)
+            state = stats;
         if (away) {
             // A new random line when going AFK, then another one every minute.
             if (!was_away || now - away_since >= std::chrono::minutes(1)) {

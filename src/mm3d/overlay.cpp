@@ -8,6 +8,7 @@
 #include <limits>
 #include <stdexcept>
 #include <vector>
+#include <QCoreApplication>
 #include <QDir>
 #include <QUuid>
 #include <QDateTime>
@@ -53,6 +54,9 @@
 #include "mm3d/profiles.h"
 #include "mm3d/texture_picker.h"
 #include "mm3d/overlay.h"
+#include "mm3d/settings_menu.h"
+#include "mm3d/soft_render.h"
+#include "mm3d/theme.h"
 #include "mm3d/bloom_sampling.h"
 #include "mm3d/fog.h"
 #include "mm3d/bottle_healing.h"
@@ -400,7 +404,10 @@ static void EditAtlasGrid(Profiles::Profile::AtlasGrid& grid, ImTextureID textur
     ImGui::EndChild();
 }
 struct Overlay::Impl {
-    const Vulkan::Instance& instance;
+    const Vulkan::Instance* instance{}; // Null for the menu shown before a game runs.
+    bool menu_only{}, menu_closed{};
+    int page{};
+    Theme::Fonts fonts;
     vk::RenderPass renderpass;
     ImGuiContext* context{};
     Settings settings;
@@ -439,7 +446,7 @@ struct Overlay::Impl {
     QString camera_capture_label;
     char camera_label[96] = "standing still";
     bool startup_trace = qEnvironmentVariableIsSet("MM3D_TRACE_INTRO");
-    explicit Impl(const Vulkan::Instance& instance_) : instance(instance_) {}
+    explicit Impl(const Vulkan::Instance* instance_) : instance(instance_) {}
     ~Impl() {
         Notebook::detail_preview.store(false);
         Notebook::transparent_copy.store(false);
@@ -453,14 +460,14 @@ struct Overlay::Impl {
             }
             ImGui::DestroyContext(context);
         }
-        instance.GetDevice().destroySampler(thumbnail_sampler);
+        if (instance) instance->GetDevice().destroySampler(thumbnail_sampler);
         Textures::Clear(); thumbnails.clear();
-        instance.GetDevice().destroyRenderPass(renderpass);
+        if (instance) instance->GetDevice().destroyRenderPass(renderpass);
     }
 };
 Overlay::Overlay(const Vulkan::Instance& instance, vk::Format format, unsigned image_count,
                  std::mutex* submit_mutex)
-    : impl(std::make_unique<Impl>(instance)) {
+    : impl(std::make_unique<Impl>(&instance)) {
     // Exactly one primary window owns this context/backend. Secondary windows never instantiate it.
     auto& state = *impl;
     state.submit_mutex = submit_mutex;
@@ -483,12 +490,7 @@ Overlay::Overlay(const Vulkan::Instance& instance, vk::Format format, unsigned i
     state.renderpass = instance.GetDevice().createRenderPass({.attachmentCount = 1, .pAttachments = &attachment,
         .subpassCount = 1, .pSubpasses = &subpass,
         .dependencyCount = static_cast<unsigned>(dependencies.size()), .pDependencies = dependencies.data()});
-    state.context = ImGui::CreateContext();
-    ImGui::SetCurrentContext(state.context);
-    ImGui::GetIO().IniFilename = nullptr;
-    ImGui::GetIO().LogFilename = nullptr;
-    ImGui::StyleColorsDark();
-    state.base_style=ImGui::GetStyle();
+    CreateContext(state);
     const auto loader = [](const char* name, void* data) -> PFN_vkVoidFunction {
         return VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(
             static_cast<const Vulkan::Instance*>(data)->GetInstance(), name);
@@ -517,6 +519,48 @@ Overlay::Overlay(const Vulkan::Instance& instance, vk::Format format, unsigned i
         .addressModeV = vk::SamplerAddressMode::eClampToEdge,
         .addressModeW = vk::SamplerAddressMode::eClampToEdge});
     ImGui_ImplVulkan_CreateFontsTexture();
+    LoadState(state);
+}
+// Settings menu without a renderer: drawn on the CPU by SettingsMenu below.
+Overlay::Overlay() : impl(std::make_unique<Impl>(nullptr)) {
+    auto& state = *impl;
+    state.menu_only = true;
+    CreateContext(state);
+    LoadState(state);
+    overlay_visible.store(true);
+}
+void Overlay::CreateContext(Impl& state) {
+    state.context = ImGui::CreateContext();
+    ImGui::SetCurrentContext(state.context);
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.LogFilename = nullptr;
+    ImGui::StyleColorsDark();
+    Theme::ApplyStyle(ImGui::GetStyle());
+    state.base_style=ImGui::GetStyle();
+    // Optional font supplied by the player, with a system serif for missing letters.
+    std::string font, fallback;
+#ifndef __ANDROID__
+    const QDir folder(QCoreApplication::applicationDirPath()+QStringLiteral("/theme/fonts"));
+    const auto fonts=folder.entryInfoList({QStringLiteral("*.otf"),QStringLiteral("*.ttf")},QDir::Files,QDir::Name);
+    if(!fonts.isEmpty())font=fonts.front().absoluteFilePath().toStdString();
+#ifdef _WIN32
+    const auto system=qEnvironmentVariable("WINDIR",QStringLiteral("C:/Windows"))+QStringLiteral("/Fonts/georgia.ttf");
+    if(QFileInfo::exists(system))fallback=system.toStdString();
+#endif
+#endif
+    // A damaged font file must not stop the game from starting.
+    const auto usable=[](const std::string& path) {
+        if(path.empty())return false;
+        QFile file(QString::fromStdString(path));
+        if(!file.open(QIODevice::ReadOnly))return false;
+        const auto magic=file.read(4);
+        return magic==QByteArray("\0\1\0\0",4)||magic=="OTTO"||magic=="true"||magic=="ttcf";
+    };
+    state.fonts=Theme::LoadFonts(io,usable(font)?font.c_str():nullptr,
+                                 usable(fallback)?fallback.c_str():nullptr);
+}
+void Overlay::LoadState(Impl& state) {
 #ifdef ANDROID
     // FileUtil's Android paths are virtual; QFile/QDir need the physical path.
     state.directory = QString::fromStdString(AndroidUtils::TranslateFilePath(
@@ -565,9 +609,11 @@ Overlay::Overlay(const Vulkan::Instance& instance, vk::Format format, unsigned i
     host_present_attempts.store(0);
     overlay_visible.store(false);
     presentation_available.store(true);
-    if (state.startup_trace) Trace::Start();
+    if (state.startup_trace && !state.menu_only) Trace::Start();
 }
 Overlay::~Overlay() {
+    // The next game session must read the price setting again.
+    if (impl->menu_only) Prices::initialized = false;
     Fog::disabled.store(false);
     WidescreenProbe::Stop();
     Widescreen::enabled.store(false);
@@ -589,8 +635,7 @@ Overlay::~Overlay() {
     input.clear();
     text_input.clear(); key_input.clear(); text_input_active.store(false);
 }
-void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
-                   unsigned width, unsigned height) {
+void Overlay::Frame(unsigned width, unsigned height) {
     auto& state = *impl;
     if(const int hidden=HudAdjustments::minimap_visibility_request.exchange(-1);hidden>=0) {
         state.settings.player_hud.hide_minimap=hidden!=0;
@@ -625,15 +670,15 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
         io.AddMouseButtonEvent(0, false);
         io.ClearInputKeys();
     }
-    ImGui_ImplVulkan_NewFrame();
+    if (!state.menu_only) ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
 #ifndef __ANDROID__
-    if(PlayerSettings::startup_hint_requested.exchange(false) && !state.startup_hint_shown) {
+    if(!state.menu_only && PlayerSettings::startup_hint_requested.exchange(false) && !state.startup_hint_shown) {
         state.startup_hint_shown=true;
         if(state.settings.show_startup_settings_hint)state.startup_hint_start=now;
     }
     if(!state.settings.show_startup_settings_hint)state.startup_hint_start=-1;
-    if(state.startup_hint_start>=0) {
+    if(!state.menu_only && state.startup_hint_start>=0) {
         // Hold for two seconds, then fade smoothly over two more seconds.
         const float fade=std::clamp(float((now-state.startup_hint_start-2.0)/2.0),0.f,1.f);
         const float alpha=1.f-fade*fade*(3.f-2.f*fade);
@@ -650,7 +695,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
         } else state.startup_hint_start=-1;
     }
 #endif
-    if(PlayerOverlay()&&state.settings.show_performance) {
+    if(!state.menu_only&&PlayerOverlay()&&state.settings.show_performance) {
         ImGui::SetNextWindowPos({8,8});
         ImGui::SetNextWindowBgAlpha(.6f);
         ImGui::Begin("Performance",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoInputs);
@@ -673,21 +718,24 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
     #endif
     if (overlay_visible.load()) {
         const float ui_scale=state.settings.scale;
-        const ImVec2 size{std::min(850.f*ui_scale,float(width)),std::min(680.f*ui_scale,float(height))};
-        const auto sizing=state.resize_settings_window?ImGuiCond_Always:ImGuiCond_FirstUseEver;
-        ImGui::SetNextWindowPos({std::min(20.f,std::max(0.f,float(width)-size.x)),
-            std::min(80.f,std::max(0.f,float(height)-size.y))},sizing);
+        const ImVec2 size{std::min(880.f*ui_scale,float(width)),std::min(700.f*ui_scale,float(height))};
+        const auto sizing=state.menu_only||state.resize_settings_window?ImGuiCond_Always:ImGuiCond_FirstUseEver;
+        ImGui::SetNextWindowPos({std::max(0.f,(float(width)-size.x)/2),
+            std::max(0.f,(float(height)-size.y)/2)},sizing);
         ImGui::SetNextWindowSize(size,sizing);
-        ImGui::SetNextWindowSizeConstraints({std::min(300.f*ui_scale,float(width)),
-            std::min(200.f*ui_scale,float(height))},{float(width),float(height)});
+        ImGui::SetNextWindowSizeConstraints({std::min(520.f*ui_scale,float(width)),
+            std::min(320.f*ui_scale,float(height))},{float(width),float(height)});
         state.resize_settings_window=false;
-#if defined(__ANDROID__)
-        ImGui::Begin("Dekui settings");
-#elif defined(ENABLE_MM3D_GAME_FOLDER)
-        ImGui::Begin("Dekui settings (F1)");
-#else
-        ImGui::Begin(PlayerOverlay()?"Dekui settings (F2)":"MM3D editor (F1)");
-#endif
+        const bool themed=PlayerOverlay();
+        if(themed) {
+            ImGui::PushStyleColor(ImGuiCol_WindowBg,ImVec4(0,0,0,0));
+            ImGui::Begin("Dekui settings",nullptr,ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoScrollbar|
+                ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoCollapse);
+            Theme::Backdrop(ImGui::GetWindowDrawList(),ImGui::GetWindowPos(),ImGui::GetWindowSize(),ui_scale);
+            Theme::Title("Settings",state.fonts.title,ui_scale);
+        } else {
+            ImGui::Begin("MM3D editor (F1)");
+        }
         {
             std::scoped_lock lock{input_mutex};
             panel_position = ImGui::GetWindowPos();
@@ -1240,9 +1288,42 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
         };
         if(PlayerOverlay()) {
         using namespace PlayerSettings;
-        if(ImGui::BeginTabBar("Settings")) {
-            if(ImGui::BeginTabItem("General")){general_controls();ImGui::EndTabItem();}
-            if(ImGui::BeginTabItem("Graphics")) {
+        // Opt-in support tools for packaged builds. Never persist this flag in
+        // presentation.json or expose the editor's game-modifying controls.
+        static const bool diagnostics_enabled =
+            qEnvironmentVariable("DEKUI_DIAGNOSTICS") == QStringLiteral("1");
+        {
+            static constexpr const char* pages[]={"General","Save States","Graphics","HUD","Difficulty",
+                "Restoration","QOL","Audio","Controls","About","Diagnostics"};
+            const float footer=38.f*ui_scale+ImGui::GetStyle().ItemSpacing.y;
+            ImGui::BeginChild("pages",{180.f*ui_scale,-footer});
+            for(int i=0;i<int(std::size(pages));++i) {
+#ifdef __ANDROID__
+                if(i==1)continue;
+#endif
+                if(i==10&&(!diagnostics_enabled||state.menu_only))continue;
+                if(Theme::NavItem(pages[i],state.page==i,ui_scale))state.page=i;
+            }
+            ImGui::EndChild();
+            ImGui::SameLine();
+            ImGui::BeginChild(pages[state.page],{0,-footer},
+                ImGuiChildFlags_Borders|ImGuiChildFlags_AlwaysUseWindowPadding);
+            // Only the selected page is built; each keeps its own scroll position.
+            const auto begin_page=[&](const char* name) {
+                if(std::strcmp(pages[state.page],name)!=0)return false;
+                ImGui::PushFont(state.fonts.heading);
+                ImGui::TextColored(Theme::Color(111,134,232),"%s",name);
+                ImGui::PopFont();
+                ImGui::PushTextWrapPos(0.f);
+                ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x*.5f);
+                return true;
+            };
+            const auto end_page=[] {
+                ImGui::PopItemWidth();
+                ImGui::PopTextWrapPos();
+            };
+            if(begin_page("General")){general_controls();end_page();}
+            if(begin_page("Graphics")) {
                 interpolation_control();
                 camera_zoom_control();
                 actor_distance_control();
@@ -1278,65 +1359,74 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                 help_text("Restart Dekui after installing or changing a texture pack.");
                 if(ImGui::Button("Toggle fullscreen"))fullscreen.store(true);
 #endif
-                ImGui::Text("Game: %.1f FPS | Presentation: %.1f FPS",state.timing.guest_fps,state.timing.host_fps);
-                ImGui::EndTabItem();
+                if(!state.menu_only)ImGui::Text("Game: %.1f FPS | Presentation: %.1f FPS",state.timing.guest_fps,state.timing.host_fps);
+                end_page();
             }
-            if(ImGui::BeginTabItem("HUD")){hud_controls();ImGui::EndTabItem();}
-            if(ImGui::BeginTabItem("Difficulty")){difficulty_controls();ImGui::EndTabItem();}
-            if(ImGui::BeginTabItem("Restoration")){restoration_controls();ImGui::EndTabItem();}
-            if(ImGui::BeginTabItem("QOL")){qol_controls();ImGui::EndTabItem();}
+            if(begin_page("HUD")){hud_controls();end_page();}
+            if(begin_page("Difficulty")){difficulty_controls();end_page();}
+            if(begin_page("Restoration")){restoration_controls();end_page();}
+            if(begin_page("QOL")){qol_controls();end_page();}
 #ifndef __ANDROID__
-            if(ImGui::BeginTabItem("Zwischenspeicher")) {
-                ImGui::TextWrapped("ACHTUNG: Zwischenspeichern ist nicht sicher! Speichere, wenn möglich, lieber im Spiel (Eulenstatue oder Hymne der Zeit).");
-                ImGui::TextWrapped("Die Dateien liegen im Ordner 'Zwischenspeicher' neben Dekui.exe und bleiben nach dem Beenden erhalten. Nach einem Dekui-Update lassen sich alte Zwischenspeicher nicht mehr laden.");
+            if(begin_page("Save States")) {
+                if(state.menu_only) {
+                    ImGui::TextColored(Theme::Color(255,233,184),"Start the game to save or load.");
+                }
+                ImGui::TextColored(Theme::Color(255,177,153),"Warning: save states are not safe.");
+                ImGui::TextUnformatted("If possible, save in the game instead.");
                 ImGui::Separator();
                 static int confirm_slot=0;
                 bool ask_save=false,ask_load=false;
+                ImGui::BeginDisabled(state.menu_only);
                 for(int slot=1;slot<=QuickStates::Slots;++slot) {
                     ImGui::PushID(slot);
                     const long long time=QuickStates::saved_at[slot-1].load();
                     const bool loadable=QuickStates::loadable[slot-1].load();
-                    const auto when=time?QDateTime::fromSecsSinceEpoch(time).toString("dd.MM.yyyy HH:mm").toStdString():std::string("leer");
-                    ImGui::Text("Platz %d: %s%s",slot,when.c_str(),time&&!loadable?" (von anderer Dekui-Version)":"");
-                    if(ImGui::Button("Speichern")){confirm_slot=slot;ask_save=true;}
+                    const auto when=state.menu_only?std::string("-"):
+                        time?QDateTime::fromSecsSinceEpoch(time).toString("dd.MM.yyyy HH:mm").toStdString():std::string("Empty");
+                    ImGui::PushFont(state.fonts.heading);
+                    ImGui::Text("Slot %d",slot);
+                    ImGui::PopFont();
+                    ImGui::TextColored(Theme::Color(143,154,200),"%s%s",when.c_str(),
+                        !state.menu_only&&time&&!loadable?" (made by another DekUI version)":"");
+                    if(Theme::HexButton("Save",{110*ui_scale,36*ui_scale},true,ui_scale)){confirm_slot=slot;ask_save=true;}
                     ImGui::SameLine();
                     ImGui::BeginDisabled(!loadable);
-                    if(ImGui::Button("Laden")){confirm_slot=slot;ask_load=true;}
+                    if(Theme::HexButton("Load",{110*ui_scale,36*ui_scale},false,ui_scale)){confirm_slot=slot;ask_load=true;}
                     ImGui::EndDisabled();
+                    ImGui::Spacing();
                     ImGui::PopID();
                 }
-                if(ask_save)ImGui::OpenPopup("Wirklich zwischenspeichern?");
-                if(ask_load)ImGui::OpenPopup("Wirklich laden?");
-                if(ImGui::BeginPopupModal("Wirklich zwischenspeichern?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
-                    ImGui::Text("Platz %d wird gespeichert (vorhandener Inhalt wird überschrieben).",confirm_slot);
-                    ImGui::TextUnformatted("Dieses Speichern ist NICHT sicher und kann kaputtgehen.");
-                    ImGui::TextUnformatted("Speichere, wenn möglich, lieber im Spiel.");
-                    if(ImGui::Button("Trotzdem speichern")) {
+                ImGui::EndDisabled();
+                ImGui::Separator();
+                ImGui::TextColored(Theme::Color(143,154,200),"Files are kept in the Zwischenspeicher folder next to Dekui.exe. Save states from an older DekUI build cannot be loaded.");
+                if(ask_save)ImGui::OpenPopup("Overwrite save state?");
+                if(ask_load)ImGui::OpenPopup("Load save state?");
+                if(ImGui::BeginPopupModal("Overwrite save state?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                    ImGui::Text("Slot %d will be saved. Anything already in it is replaced.",confirm_slot);
+                    ImGui::TextUnformatted("Save states are NOT safe and can break.");
+                    ImGui::TextUnformatted("If possible, save in the game instead.");
+                    if(ImGui::Button("Save anyway")) {
                         QuickStates::request.store(confirm_slot);
                         ImGui::CloseCurrentPopup();
                         ToggleOverlay();
                     }
-                    ImGui::SameLine();if(ImGui::Button("Abbrechen"))ImGui::CloseCurrentPopup();
+                    ImGui::SameLine();if(ImGui::Button("Cancel"))ImGui::CloseCurrentPopup();
                     ImGui::EndPopup();
                 }
-                if(ImGui::BeginPopupModal("Wirklich laden?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
-                    ImGui::Text("Platz %d wird geladen.",confirm_slot);
-                    ImGui::TextUnformatted("Alles seit dem letzten Speichern geht verloren.");
-                    if(ImGui::Button("Laden")) {
+                if(ImGui::BeginPopupModal("Load save state?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                    ImGui::Text("Slot %d will be loaded.",confirm_slot);
+                    ImGui::TextUnformatted("Everything since your last save is lost.");
+                    if(ImGui::Button("Load")) {
                         QuickStates::request.store(-confirm_slot);
                         ImGui::CloseCurrentPopup();
                         ToggleOverlay();
                     }
-                    ImGui::SameLine();if(ImGui::Button("Abbrechen"))ImGui::CloseCurrentPopup();
+                    ImGui::SameLine();if(ImGui::Button("Cancel"))ImGui::CloseCurrentPopup();
                     ImGui::EndPopup();
                 }
-                ImGui::EndTabItem();
+                end_page();
             }
-            // Opt-in support tools for packaged builds. Never persist this flag in
-            // presentation.json or expose the editor's game-modifying controls.
-            static const bool diagnostics_enabled =
-                qEnvironmentVariable("DEKUI_DIAGNOSTICS") == QStringLiteral("1");
-            if(diagnostics_enabled && ImGui::BeginTabItem("Diagnostics")) {
+            if(diagnostics_enabled && begin_page("Diagnostics")) {
                 ImGui::TextWrapped("Build: %s", Common::g_scm_rev);
                 const bool capturing = InterpolationPerformance::pending.load();
                 ImGui::BeginDisabled(capturing);
@@ -1360,17 +1450,17 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                 ImGui::TextWrapped("Records CPU work, replay batching, waits and supported GPU timestamps. Timings include diagnostic overhead and do not measure display latency. No game files or screenshots are captured; nothing is uploaded.");
                 const auto logs = FileUtil::GetUserPath(FileUtil::UserPath::LogDir);
                 ImGui::TextWrapped("After capturing, quit the game and copy azahar_log.txt from:\n%s\nCopy it before launching again. Multiple captures in one launch share this log.", logs.c_str());
-                ImGui::EndTabItem();
+                end_page();
             }
 #endif
-            if(ImGui::BeginTabItem("Audio")) {
+            if(begin_page("Audio")) {
                 audio_accuracy_controls();
                 int level=volume.load();
                 if(ImGui::SliderInt("Volume",&level,0,100,"%d%%"))set_volume.store(level);
                 mute_music_control();
-                ImGui::EndTabItem();
+                end_page();
             }
-            if(ImGui::BeginTabItem("Controls")) {
+            if(begin_page("Controls")) {
                 text_controls();
                 if(ImGui::Button("Configure controller / keyboard"))PlayerSettings::controls.store(true);
 #ifndef __ANDROID__
@@ -1378,21 +1468,29 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                 if(ImGui::Button("Custom textures shortcut..."))PlayerSettings::textures_shortcut.store(true);
 #endif
                 help_text(state.settings.stick_click_controls?"Click the left stick during gameplay to hide or show the minimap. Game touchscreen input is disabled.":"Hold ZR and press SELECT during gameplay to hide or show the minimap. Game touchscreen input is disabled.");
-                ImGui::EndTabItem();
+                end_page();
             }
-            if(ImGui::BeginTabItem("About")) {
+            if(begin_page("About")) {
                 ImGui::TextWrapped("Dekui uses Azahar and Project Restoration. It is not affiliated with Nintendo.");
 #ifndef __ANDROID__
                 if(ImGui::Button("Licenses and credits"))about.store(true);
 #endif
-                ImGui::EndTabItem();
+                end_page();
             }
-            ImGui::EndTabBar();
+            ImGui::EndChild();
         }
-        ImGui::Separator();
-        if(ImGui::Button("Resume"))ToggleOverlay();
-        ImGui::SameLine();
-        if(ImGui::Button("Quit game"))ImGui::OpenPopup("Quit Dekui?");
+        const ImVec2 button{170.f*ui_scale,38.f*ui_scale};
+        if(state.menu_only) {
+            if(Theme::HexButton("Back",button,true,ui_scale))state.menu_closed=true;
+            ImGui::SameLine();
+            ImGui::TextColored(Theme::Color(143,154,200),"Esc to close");
+        } else {
+            if(Theme::HexButton("Resume",button,true,ui_scale))ToggleOverlay();
+            ImGui::SameLine();
+            if(Theme::HexButton("Quit game",button,false,ui_scale))ImGui::OpenPopup("Quit Dekui?");
+            ImGui::SameLine();
+            ImGui::TextColored(Theme::Color(143,154,200),"F1 to close");
+        }
         if(ImGui::BeginPopupModal("Quit Dekui?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::TextUnformatted("Save your progress in the game before quitting.");
             if(ImGui::Button("Quit")){quit.store(true);ImGui::CloseCurrentPopup();}
@@ -2738,7 +2836,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
             // Previous submitted frames may still sample these descriptors.
             std::unique_lock<std::mutex> lock;
             if (state.submit_mutex) lock = std::unique_lock<std::mutex>(*state.submit_mutex);
-            state.instance.GetDevice().waitIdle();
+            state.instance->GetDevice().waitIdle();
             for (auto set : state.thumbnail_sets) ImGui_ImplVulkan_RemoveTexture(set);
             state.thumbnail_sets.clear();
             state.thumbnails.clear();
@@ -2836,7 +2934,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                             // freeing the descriptor and its captured image.
                             std::unique_lock<std::mutex> lock;
                             if (state.submit_mutex) lock = std::unique_lock<std::mutex>(*state.submit_mutex);
-                            state.instance.GetDevice().waitIdle();
+                            state.instance->GetDevice().waitIdle();
                             ImGui_ImplVulkan_RemoveTexture(state.atlas_detail_set);
                         }
                         state.atlas_detail_set={}; state.atlas_detail=detail;
@@ -3005,6 +3103,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
         }
 #endif
         ImGui::End();
+        if(themed)ImGui::PopStyleColor();
     }
     if(!state.camera_writer_path.isEmpty()) {
         CameraWriter::Status();
@@ -3041,7 +3140,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
             state.camera_capture_path.clear();
         }
     }
-    if (state.startup_trace) {
+    if (state.startup_trace && !state.menu_only) {
         Trace::Status();
         if (!Trace::active.load()) {
             QDir().mkpath(state.directory);
@@ -3051,7 +3150,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
     }
     // Classic owl confirmation remains part of the game image while the
     // entire image fades. Acknowledge black before the guest exits gameplay.
-    {
+    if (!state.menu_only) {
         using ClassicSaving::ExitFade;
         static ExitFade previous=ExitFade::Idle;
         static float alpha=0,elapsed=0;
@@ -3077,6 +3176,11 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
     }
     ImGui::Render();
     text_input_active.store(overlay_visible.load() && io.WantTextInput);
+}
+void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
+                   unsigned width, unsigned height) {
+    Frame(width, height);
+    auto& state = *impl;
     const vk::RenderPassBeginInfo begin{.renderPass = state.renderpass, .framebuffer = framebuffer,
         .renderArea = {{0, 0}, {width, height}}};
     command.beginRenderPass(begin, vk::SubpassContents::eInline);
@@ -3090,5 +3194,42 @@ void Overlay::Presented() {
     }
     impl->timing.Present(Now(), guest_frames.load());
     host_present_attempts.fetch_add(1);
+}
+const ImDrawData* Overlay::DrawMenu(unsigned width, unsigned height) {
+    Frame(width, height);
+    return ImGui::GetDrawData();
+}
+bool Overlay::MenuClosed() const {
+    return impl->menu_closed || !overlay_visible.load();
+}
+void LoadDiscordPreferences() {
+    Settings settings;
+    settings.Load(QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir)) +
+                  QStringLiteral("mm3d-local/presentation.json"));
+    DiscordArea::enabled.store(settings.discord_presence);
+    DiscordArea::show_area.store(settings.discord_show_area);
+    DiscordArea::show_stats.store(settings.discord_show_stats);
+}
+struct SettingsMenu::Impl {
+    Overlay overlay;
+    SoftRender::Texture font;
+};
+SettingsMenu::SettingsMenu() : impl(std::make_unique<Impl>()) {
+    unsigned char* pixels{};
+    int width{}, height{};
+    ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    ImGui::GetIO().Fonts->SetTexID(static_cast<ImTextureID>(1));
+    impl->font = {pixels, width, height};
+    menu_without_game.store(true);
+}
+SettingsMenu::~SettingsMenu() {
+    menu_without_game.store(false);
+}
+bool SettingsMenu::Render(std::uint32_t* pixels, int width, int height) {
+    if (width <= 0 || height <= 0) return true;
+    const auto* data = impl->overlay.DrawMenu(unsigned(width), unsigned(height));
+    std::fill(pixels, pixels + std::size_t(width) * height, 0u);
+    SoftRender::Render(*data, impl->font, pixels, width, height);
+    return !impl->overlay.MenuClosed();
 }
 } // namespace MM3D

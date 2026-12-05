@@ -34,10 +34,13 @@ inline QString Root() {
 }
 inline QString FindRom(const QString& root) {
     QStringList candidates;
-    for (const auto& file : QDir(root).entryInfoList(QDir::Files, QDir::Name)) {
-        const auto suffix=file.suffix().toLower();
-        if(suffix==QStringLiteral("cci") || suffix==QStringLiteral("3ds"))
-            candidates.push_back(file.absoluteFilePath());
+    // The game may sit in the "rom" folder or beside the application.
+    for (const auto& folder : {root + QStringLiteral("/rom"), root}) {
+        for (const auto& file : QDir(folder).entryInfoList(QDir::Files, QDir::Name)) {
+            const auto suffix=file.suffix().toLower();
+            if(suffix==QStringLiteral("cci") || suffix==QStringLiteral("3ds"))
+                candidates.push_back(file.absoluteFilePath());
+        }
     }
     if(candidates.size()==1)return candidates.front();
     if(!candidates.empty())return {}; // Never silently choose between games.
@@ -47,7 +50,7 @@ inline QString FindRom(const QString& root) {
 }
 inline QString Rom() { return FindRom(Root()); }
 inline QString MissingGameMessage() {
-    return QStringLiteral("Place exactly one decrypted USA or Europe v1.1 game-card dump (.cci or .3ds) beside the application, then launch Dekui again. Use a game card with v1.1 preinstalled.");
+    return QStringLiteral("Place exactly one decrypted USA or Europe v1.1 game-card dump (.cci or .3ds) into the rom folder, then launch Dekui again. Use a game card with v1.1 preinstalled.");
 }
 inline QString User() { return Root() + QStringLiteral("/user/"); }
 inline QString Validate() {

@@ -2,6 +2,7 @@
 #include "mm3d/game_folder.h"
 #include "mm3d/game_setup.h"
 #include "mm3d/controller_autoconfig.h"
+#include "citra_qt/mm3d_start.h"
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION
 #include "mm3d/player_settings.h"
@@ -23,6 +24,7 @@
 #ifdef ENABLE_MM3D_PRESENTATION
 #include "mm3d/pause_control.h"
 #include "mm3d/diagnostics.h"
+#include "mm3d/settings_menu.h"
 #include <imgui.h>
 #endif
 #include <iostream>
@@ -578,10 +580,45 @@ GMainWindow::GMainWindow(Core::System& system_)
     physical_devices = GetVulkanPhysicalDevices();
 #endif
 
+#ifdef ENABLE_MM3D_GAME_FOLDER
+    // A start screen comes first; the game boots when the player asks for it.
+    if (!game_path.isEmpty()) {
+        ShowStartScreen();
+    }
+#else
     if (!game_path.isEmpty()) {
         BootGame(game_path);
     }
+#endif
 }
+
+#ifdef ENABLE_MM3D_GAME_FOLDER
+void GMainWindow::ShowStartScreen() {
+    auto* screen = new MM3D::StartScreen(system, [this] {
+        if (!start_screen) {
+            return;
+        }
+        auto* old = start_screen;
+        start_screen = nullptr;
+        old->hide();
+        old->deleteLater();
+        // BootGame enters fullscreen itself and must remember the windowed geometry.
+        if (isFullScreen()) {
+            showNormal();
+        }
+        BootGame(game_path);
+    });
+    start_screen = screen;
+    ui->centralwidget->layout()->addWidget(screen);
+    if (ui->action_Fullscreen->isChecked()) {
+        showFullScreen();
+    } else if (!isMaximized() && (width() < 1280 || height() < 720)) {
+        resize(1280, 720);
+    }
+    screen->show();
+    screen->setFocus();
+}
+#endif
 
 GMainWindow::~GMainWindow() {
     // Will get automatically deleted otherwise
@@ -1208,6 +1245,7 @@ bool GApplicationEventFilter::eventFilter(QObject* object, QEvent* event) {
         auto* widget = qobject_cast<QWidget*>(object);
         auto* window = widget ? widget->window() : nullptr;
         if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier &&
+            !MM3D::menu_without_game.load() &&
             (qobject_cast<GMainWindow*>(window) || qobject_cast<GRenderWindow*>(window))) {
             if (event->type() == QEvent::KeyPress && !key->isAutoRepeat())
                 emit ExitFullscreen();
@@ -1403,7 +1441,14 @@ void GMainWindow::ConnectWidgetEvents() {
             });
             edit->setFocus();dialog.exec();render_window->setFocus();
         }
-        if(fullscreen.exchange(false)) {ui->action_Fullscreen->setChecked(!ui->action_Fullscreen->isChecked());ToggleFullscreen();}
+        if(fullscreen.exchange(false)) {
+            ui->action_Fullscreen->setChecked(!ui->action_Fullscreen->isChecked());
+#ifdef ENABLE_MM3D_GAME_FOLDER
+            // ToggleFullscreen only acts on a running game.
+            if(start_screen) { if(ui->action_Fullscreen->isChecked())showFullScreen();else showNormal(); }
+#endif
+            ToggleFullscreen();
+        }
         if(about.exchange(false)) {
 #ifdef ENABLE_MM3D_GAME_FOLDER
             QDesktopServices::openUrl(QUrl::fromLocalFile(MM3D::GameFolder::Root()+QStringLiteral("/licenses")));
@@ -3054,6 +3099,13 @@ void GMainWindow::OnLoadComplete() {
 }
 
 void GMainWindow::ExitFullscreen() {
+#ifdef ENABLE_MM3D_GAME_FOLDER
+    if (start_screen && isFullScreen()) {
+        ui->action_Fullscreen->setChecked(false);
+        showNormal();
+        return;
+    }
+#endif
     if (!emulation_running) return;
     if (secondary_window->isActiveWindow()) {
         if (secondary_window->isFullScreen()) secondary_window->showNormal();
@@ -4420,6 +4472,10 @@ void GMainWindow::closeEvent(QCloseEvent* event) {
         return;
     }
 
+#ifdef ENABLE_MM3D_GAME_FOLDER
+    delete start_screen;
+    start_screen = nullptr;
+#endif
     UpdateUISettings();
     game_list->SaveInterfaceLayout();
     hotkey_registry.SaveHotkeys();

@@ -174,7 +174,7 @@ private:
     bool LoadROM(const QString& filename);
     void BootGame(const QString& filename);
 #ifdef ENABLE_MM3D_GAME_FOLDER
-    void ShowStartScreen();
+    void ShowStartScreen(const QString& rom_path);
 #endif
     void ShutdownGame();
 

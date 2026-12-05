@@ -583,7 +583,7 @@ GMainWindow::GMainWindow(Core::System& system_)
 #ifdef ENABLE_MM3D_GAME_FOLDER
     // A start screen comes first; the game boots when the player asks for it.
     if (!game_path.isEmpty()) {
-        ShowStartScreen();
+        ShowStartScreen(game_path);
     }
 #else
     if (!game_path.isEmpty()) {
@@ -593,8 +593,9 @@ GMainWindow::GMainWindow(Core::System& system_)
 }
 
 #ifdef ENABLE_MM3D_GAME_FOLDER
-void GMainWindow::ShowStartScreen() {
-    auto* screen = new MM3D::StartScreen(system, [this] {
+void GMainWindow::ShowStartScreen(const QString& rom_path) {
+    // The path is passed along: the constructor's local game_path hides the member.
+    auto* screen = new MM3D::StartScreen(system, [this, rom_path] {
         if (!start_screen) {
             return;
         }
@@ -606,7 +607,7 @@ void GMainWindow::ShowStartScreen() {
         if (isFullScreen()) {
             showNormal();
         }
-        BootGame(game_path);
+        BootGame(rom_path);
     });
     start_screen = screen;
     ui->centralwidget->layout()->addWidget(screen);

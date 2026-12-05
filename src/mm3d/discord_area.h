@@ -15,23 +15,69 @@ struct Text {
 
 constexpr int Menu = -1;
 
+struct State {
+    int type = -1;  // Native state type: 3/5 prepare title screen, 4 play, 6 file select.
+    int scene = -1; // Only set for the play state.
+};
+
 // Same play-context chain and scene offset the camera and dungeon-map features use.
 template <class M>
-int ReadScene(M& m) {
+State ReadState(M& m) {
     const auto pointer = [](std::uint32_t p, std::uint32_t size) {
         return p >= 0x100000 && !(p & 3) && p < 0x40000000 && size <= 0x40000000 - p;
     };
+    State out;
     const auto context = m.Read(0x72f5c0);
     if (!context || !pointer(*context, 0x170))
-        return Menu;
+        return out;
     const auto game = m.Read(*context + 0x16c);
     if (!game || !pointer(*game, 0x14c))
-        return Menu;
-    const auto type = m.Read(*game + 0x13c), scene = m.Read(*game + 0x148);
-    if (!type || ((*type >> 8) & 255) != 4 || !scene || (*scene & 0xffff) > 0x74)
-        return Menu;
-    return static_cast<int>(*scene & 0xffff);
+        return out;
+    const auto type = m.Read(*game + 0x13c);
+    if (!type)
+        return out;
+    out.type = static_cast<int>((*type >> 8) & 255);
+    const auto scene = m.Read(*game + 0x148);
+    if (out.type == 4 && scene && (*scene & 0xffff) <= 0x74)
+        out.scene = static_cast<int>(*scene & 0xffff);
+    return out;
 }
+
+// Places the title screen is known not to report, so seeing one means a save is being played.
+inline bool ProvesGameplay(int scene) {
+    switch (scene) {
+    case 0x6c: case 0x6d: case 0x6e: case 0x6f: case 0x70: case 0x63: case 0x19: case 0x2d:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// The title screen runs the play state too, so its scene must not count as the player's area.
+// Feed every observed state; returns Menu until a file was picked.
+class Tracker {
+public:
+    int Update(const State& state) {
+        if (state.type == 3 || state.type == 5) {
+            in_game = file_selected = false;
+        } else if (state.type == 6) {
+            in_game = false;
+            file_selected = true;
+        } else if (state.type == 4 && (file_selected || ProvesGameplay(state.scene))) {
+            in_game = true;
+        }
+        if (!in_game)
+            return Menu;
+        // Day transitions and save screens keep the last area.
+        if (state.type == 4 && state.scene >= 0)
+            area = state.scene;
+        return area;
+    }
+
+private:
+    bool in_game = false, file_selected = false;
+    int area = Menu;
+};
 
 // Scene numbers follow Project Restoration's game/scene.h.
 inline Text Describe(int scene) {
@@ -86,6 +132,10 @@ inline Text Describe(int scene) {
     case 0x67: return {"Das Ende naht", "Auf dem Mond"};
     case 0x0b: return {"Das letzte Gefecht", "Auf dem Mond"};
     case 0x26: return {"Besucht eine Fee", "Feen-Quelle"};
+    case 0x07: return {Indoor, "In einer Grotte"};
+    case 0x1e: return {"Spielt eine Runde", "Deku-Spielplatz"};
+    case 0x52: return {Indoor, "Deku-Schrein"};
+    case 0x33: case 0x4c: return {Indoor, "Höhle der Zoras"};
     case 0x64: return {Wild, "Wälder der Mysterien"};
     default: return {"Reist durch Termina", "Irgendwo in Termina"};
     }

@@ -15,7 +15,7 @@ inline std::atomic<bool> startup_hint_requested{false};
 // Native CFG language IDs; requests are applied on the emulation thread.
 inline std::atomic<int> game_language{1}, set_game_language{-1};
 inline std::atomic<int> game_language_status{0}; // 0 idle, 1 pending, 2 saved, 3 failed
-inline constexpr bool SupportedLanguage(int value){return value==1||value==2||value==5;}
+inline constexpr bool SupportedLanguage(int value){return value>=1&&value<=5;}
 inline std::atomic<bool> fullscreen_shortcut{false}, textures_shortcut{false};
 inline std::atomic<bool> controls{false}, fullscreen{false}, quit{false}, about{false};
 }

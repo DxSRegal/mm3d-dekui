@@ -28,6 +28,7 @@
 #include "mm3d/diagnostics.h"
 #include "mm3d/layout_reset.h"
 #include "mm3d/shader_cache_reset.h"
+#include "mm3d/titles.h"
 #include "mm3d/classic_saving.h"
 #include "mm3d/classic_double_time.h"
 #include "mm3d/audio_capture.h"
@@ -1045,10 +1046,15 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
             if(ImGui::Checkbox("Show frame rate",&state.settings.show_performance))
                 state.settings.Save(state.directory+"presentation.json");
             settings_size_control();
-            constexpr int languages[]={1,2,5}; // Native English, French, Spanish.
+            // The USA game has English, French and Spanish; Europe adds German and Italian.
+            const bool europe=Titles::Selected().load()==Titles::Europe;
+            constexpr int usa_languages[]={1,2,5};
+            constexpr int europe_languages[]={1,2,3,4,5};
+            const int* languages=europe?europe_languages:usa_languages;
+            const int language_count=europe?5:3;
             int selected=0;
-            for(int i=0;i<3;++i)if(PlayerSettings::game_language.load()==languages[i])selected=i;
-            if(ImGui::Combo("Game language",&selected,"English\0Français\0Español\0")) {
+            for(int i=0;i<language_count;++i)if(PlayerSettings::game_language.load()==languages[i])selected=i;
+            if(ImGui::Combo("Game language",&selected,europe?"English\0Français\0Deutsch\0Italiano\0Español\0":"English\0Français\0Español\0")) {
                 PlayerSettings::game_language.store(languages[selected]);
                 PlayerSettings::game_language_status.store(1);
                 PlayerSettings::set_game_language.store(languages[selected]);

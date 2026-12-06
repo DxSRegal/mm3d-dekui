@@ -300,6 +300,9 @@ public:
      */
     Loader::ResultStatus DumpRomFS(const std::string& target_path);
 
+    // Writes the names and sizes of the RomFS files into a text file.
+    Loader::ResultStatus ListRomFS(const std::string& list_path);
+
     /**
      * Get the override RomFS of the NCCH container
      * Since the RomFS can be huge, we return a file reference instead of copying to a buffer

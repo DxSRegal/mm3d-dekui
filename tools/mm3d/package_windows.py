@@ -18,6 +18,8 @@ PLAYER_FOLDERS = {
     'theme/fonts': 'Hier kommt deine Schriftart (.otf oder .ttf) hinein.',
     'theme/logo': 'Hier kommt dein Logo (.png) fuer das Startfenster hinein.',
     'theme/video': 'Hier kommt dein Hintergrundvideo (.mp4) fuer das Startfenster hinein.',
+    'theme/menu': 'Hier kommt dein Auswahlpfeil fuer das Hauptmenue hinein (.png). Der Dateiname muss '
+                  'arrow oder triangle enthalten.',
     'theme/sounds': 'Hier kommen deine Menue-Sounds (.wav) hinein. Der Dateiname muss eines dieser '
                     'Woerter enthalten: move, select, back, bell, close.',
     'mods': 'Hier kommt jeder Mod in einen eigenen Ordner: mods\\Mod-Name\\romfs\\... (auch '

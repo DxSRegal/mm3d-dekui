@@ -72,6 +72,8 @@ public:
 
     ResultStatus DumpRomFS(const std::string& target_path) override;
 
+    ResultStatus ListRomFS(const std::string& list_path) override;
+
     ResultStatus DumpUpdateRomFS(const std::string& target_path) override;
 
     ResultStatus ReadTitle(std::string& title) override;

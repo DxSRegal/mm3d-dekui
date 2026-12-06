@@ -1,3 +1,13 @@
+## Terminai (December 2026)
+
+- Main menu is now a text menu on the right; the selection arrow only appears on the entry under the mouse and glides between entries (arrow image: `theme\menu`).
+- The Mods window opens on its own from the main menu; the Mods tab is gone from Settings.
+- Area name in the top left corner when entering an area (QOL switch).
+- Hover sounds play once per entry.
+- The Bombers' code display is off by default.
+- Info page: **Save file list** writes only the game's file names into `romfs-file-list.txt`.
+- The program, the window and the package are called Terminai.
+
 ## 1.1.0
 
 ### Added

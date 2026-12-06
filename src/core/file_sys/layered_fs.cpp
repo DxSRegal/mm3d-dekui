@@ -603,4 +603,23 @@ bool LayeredFS::DumpRomFS(const std::string& target_path) {
     return ExtractDirectory(root, path);
 }
 
+void LayeredFS::ListDirectory(const Directory& current, std::string& out) const {
+    for (const auto& file : current.files) {
+        out += file->path;
+        out += '\t';
+        out += std::to_string(file->relocation.size);
+        out += '\n';
+    }
+    for (const auto& directory : current.directories) {
+        ListDirectory(*directory, out);
+    }
+}
+
+bool LayeredFS::ListFiles(const std::string& list_path) {
+    std::string text;
+    ListDirectory(root, text);
+    FileUtil::IOFile list(list_path, "wb");
+    return list && list.WriteBytes(text.data(), text.size()) == text.size();
+}
+
 } // namespace FileSys

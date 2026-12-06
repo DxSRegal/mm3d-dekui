@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include <array>
+#include <chrono>
 #include <vector>
 #include <QCoreApplication>
 #include <QDir>
@@ -72,6 +73,11 @@ public:
         const auto& sound = sounds[id];
         if (!device || sound.empty())
             return 0;
+        // Hover sounds follow each other at least a tenth of a second apart.
+        const auto now = std::chrono::steady_clock::now();
+        if (id == Move && now - last_play < std::chrono::milliseconds(100))
+            return 0;
+        last_play = now;
         SDL_ClearQueuedAudio(device);
         SDL_QueueAudio(device, sound.data(), Uint32(sound.size() * sizeof(float)));
         return int(sound.size() / 2 * 1000 / rate);
@@ -113,6 +119,7 @@ private:
     }
     SDL_AudioDeviceID device{};
     bool initialized{false};
+    std::chrono::steady_clock::time_point last_play{};
 #endif
     std::array<std::vector<float>, Count> sounds;
 };

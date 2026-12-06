@@ -682,6 +682,21 @@ Loader::ResultStatus NCCHContainer::DumpRomFS(const std::string& target_path) {
     return Loader::ResultStatus::Success;
 }
 
+Loader::ResultStatus NCCHContainer::ListRomFS(const std::string& list_path) {
+    if (file->GetType().HasType(FileUtil::IOType::Type::CryptoFile)) {
+        return Loader::ResultStatus::ErrorEncrypted;
+    }
+
+    std::shared_ptr<RomFSReader> direct_romfs;
+    Loader::ResultStatus result = ReadRomFS(direct_romfs, false);
+    if (result != Loader::ResultStatus::Success)
+        return result;
+
+    LayeredFS layered_fs(std::move(direct_romfs), "", "", false);
+    return layered_fs.ListFiles(list_path) ? Loader::ResultStatus::Success
+                                           : Loader::ResultStatus::Error;
+}
+
 Loader::ResultStatus NCCHContainer::ReadOverrideRomFS(std::shared_ptr<RomFSReader>& romfs_file) {
     // Check for RomFS overrides
     std::string split_filepath = filepath + ".romfs";

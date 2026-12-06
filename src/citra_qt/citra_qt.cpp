@@ -1536,6 +1536,19 @@ void GMainWindow::ConnectWidgetEvents() {
                     tr("Could not open the mods folder. You can find it at:\n%1").arg(path));
 #endif
         }
+        if(export_file_list.exchange(false)) {
+#ifdef ENABLE_MM3D_GAME_FOLDER
+            // Only names and sizes are written; no game data leaves the game card dump.
+            const QString target=MM3D::GameFolder::Root()+QStringLiteral("/romfs-file-list.txt");
+            std::unique_ptr<Loader::AppLoader> loader=Loader::GetLoader(MM3D::GameFolder::Rom().toStdString());
+            const bool saved=loader&&loader->ListRomFS(target.toStdString())==Loader::ResultStatus::Success;
+            if(saved)
+                QMessageBox::information(this,tr("File list"),
+                    tr("The list of file names was saved to:\n%1").arg(QDir::toNativeSeparators(target)));
+            else
+                QMessageBox::warning(this,tr("File list"),tr("The file list could not be saved."));
+#endif
+        }
         if(reset_controller.exchange(false)) {
 #ifdef ENABLE_MM3D_GAME_FOLDER
             RestoreControllerMapping();

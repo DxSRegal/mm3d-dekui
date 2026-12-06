@@ -53,6 +53,9 @@ public:
 
     bool DumpRomFS(const std::string& target_path);
 
+    // Writes the path and size of every file into a text file; the files are not read.
+    bool ListFiles(const std::string& list_path);
+
     bool AllowsCachedReads() const override {
         return false;
     }
@@ -103,6 +106,7 @@ private:
     // Recursively extract a directory and all its contents to target_path
     // target_path should be without trailing '/'.
     bool ExtractDirectory(Directory& current, const std::string& target_path);
+    void ListDirectory(const Directory& current, std::string& out) const;
 
     void RebuildMetadata();
 

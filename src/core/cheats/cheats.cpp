@@ -14,6 +14,7 @@
 #include "core/memory.h"
 #include "core/hle/kernel/process.h"
 #include "mm3d/bomber_code.h"
+#include "mm3d/location_title.h"
 #include "mm3d/simple_cheats.h"
 #include "mm3d/titles.h"
 #endif
@@ -125,9 +126,11 @@ void CheatEngine::RunCallback([[maybe_unused]] std::uintptr_t user_data, s64 cyc
             process->codeset && MM3D::Titles::IsSupported(process->codeset->program_id);
         MM3D::SimpleCheats::Tick(guest, supported);
         MM3D::BomberCode::Tick(guest, supported);
+        MM3D::LocationTitle::Tick(guest, supported);
     } else {
         MM3D::SimpleCheats::Reset();
         MM3D::BomberCode::shown = 0;
+        MM3D::LocationTitle::Reset();
     }
 #endif
     {

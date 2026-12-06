@@ -250,6 +250,14 @@ public:
     }
 
     /**
+     * Writes the names and sizes of the RomFS files into a text file (the files stay unread)
+     * @param list_path The text file to write
+     */
+    virtual ResultStatus ListRomFS([[maybe_unused]] const std::string& list_path) {
+        return ResultStatus::ErrorNotImplemented;
+    }
+
+    /**
      * Get the update RomFS of the application
      * Since the RomFS can be huge, we return a file reference instead of copying to a buffer
      * @param romfs_file The file containing the RomFS

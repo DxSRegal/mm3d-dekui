@@ -22,6 +22,7 @@ struct Fonts {
     ImFont* body{};
     ImFont* heading{};
     ImFont* title{};
+    ImFont* place{}; // large, for the area name shown in the game
 };
 
 // Latin letters, punctuation and dots; the decorative font only has basic Latin.
@@ -61,6 +62,7 @@ inline Fonts LoadFonts(ImGuiIO& io, const char* font, const char* fallback) {
     fonts.body = load(19.f);
     fonts.heading = load(24.f);
     fonts.title = load(34.f);
+    fonts.place = load(64.f);
     return fonts;
 }
 

@@ -67,6 +67,7 @@
 #include "mm3d/fog.h"
 #include "mm3d/bottle_healing.h"
 #include "mm3d/bomber_code.h"
+#include "mm3d/location_title.h"
 #ifndef __ANDROID__
 #include "mm3d/game_folder.h"
 #include "mm3d/mods.h"
@@ -147,6 +148,7 @@ void ApplyPresentationSettings(const Settings& settings) {
     Music::muted.store(settings.mute_music);
     for(unsigned i=0;i<Music::Groups;++i)Music::group_volume[i].store(settings.sound_volume[i]/100.f);
     BomberCode::enabled.store(settings.show_bomber_code);
+    LocationTitle::enabled.store(settings.show_location_title);
     Music::disable_low_health_beep.store(settings.disable_low_health_beep);
     TatlReminders::disabled.store(settings.disable_tatl_reminders);
     SingleScreenText::enabled.store(settings.single_screen_text);
@@ -424,9 +426,13 @@ static void EditAtlasGrid(Profiles::Profile::AtlasGrid& grid, ImTextureID textur
 }
 struct Overlay::Impl {
     const Vulkan::Instance* instance{}; // Null for the menu shown before a game runs.
-    bool menu_only{}, menu_closed{};
+    bool menu_only{}, menu_closed{}, mods_only{};
+    double location_start{-100.0};
+    std::uint32_t location_generation{0};
+    std::string location_name;
     unsigned menu_events{};
-    ImGuiID last_hovered{}, last_focused{};
+    ImGuiID last_hovered{}, last_focused{}, sound_id{}, left_id{};
+    double sound_time{-1.0}, left_time{-1.0};
     int notice{};
     double notice_until{};
     int page{};
@@ -744,6 +750,39 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 {pos.x+size.x+padding,pos.y+size.y+padding},IM_COL32(0,0,0,170),5.f*scale);
             draw->AddText(ImGui::GetFont(),font_size,pos,IM_COL32(255,255,255,255),label);
         }
+        if(!overlay_visible.load()) {
+            if(const auto generation=LocationTitle::generation.load();generation!=state.location_generation) {
+                state.location_generation=generation;
+                state.location_start=now;
+                const int area=LocationTitle::scene.load();
+                state.location_name=area>=0?DiscordArea::Describe(area).area:"";
+            }
+            constexpr double fade_in=2.2,hold=3.0,fade_out=1.6;
+            const double t=now-state.location_start;
+            if(LocationTitle::enabled.load()&&!state.location_name.empty()&&t>=0&&t<fade_in+hold+fade_out) {
+                const auto ease=[](double x){x=std::clamp(x,0.0,1.0);return x*x*(3-2*x);};
+                const double visible=t<fade_in?ease(t/fade_in):t<fade_in+hold?1.0:1.0-ease((t-fade_in-hold)/fade_out);
+                const double line=ease(t/(fade_in+0.6));
+                const float h=float(height);
+                const float text_size=h*62.f/1080.f;
+                ImFont* font=state.fonts.place?state.fonts.place:ImGui::GetFont();
+                const float x=float(width)*90.f/1920.f+float(-26.0*(1-ease(t/fade_in)))*h/1080.f;
+                const float y=h*50.f/1080.f;
+                const auto size=font->CalcTextSizeA(text_size,FLT_MAX,0,state.location_name.c_str());
+                const int a=int(255*visible);
+                // A faint shade keeps the name readable on bright scenes.
+                draw->AddRectFilledMultiColor({0,0},{float(width)*.6f,y+size.y*2.2f},
+                    IM_COL32(0,0,0,int(95*visible)),IM_COL32(0,0,0,0),IM_COL32(0,0,0,0),IM_COL32(0,0,0,int(95*visible)));
+                const float glow=text_size*.05f;
+                for(const ImVec2 offset:{ImVec2{-glow,0},ImVec2{glow,0},ImVec2{0,-glow},ImVec2{0,glow}})
+                    draw->AddText(font,text_size,{x+offset.x,y+offset.y},IM_COL32(255,238,200,int(60*visible)),state.location_name.c_str());
+                draw->AddText(font,text_size,{x+glow*.6f,y+glow*.6f},IM_COL32(0,0,0,int(110*visible)),state.location_name.c_str());
+                draw->AddText(font,text_size,{x,y},IM_COL32(236,227,208,a),state.location_name.c_str());
+                const float line_y=y+size.y+h*8.f/1080.f;
+                draw->AddRectFilled({x,line_y},{x+size.x*float(line),line_y+std::max(2.f,h*3.f/1080.f)},
+                    IM_COL32(236,227,208,int(200*visible)));
+            }
+        }
         if(const int code=BomberCode::shown.load();code>0&&!overlay_visible.load()) {
             const auto label="Bombers' code: "+std::to_string(code);
             const auto size=ImGui::GetFont()->CalcTextSizeA(font_size,FLT_MAX,0,label.c_str());
@@ -826,7 +865,9 @@ void Overlay::Frame(unsigned width, unsigned height) {
     #endif
     if (overlay_visible.load()) {
         const float ui_scale=state.settings.scale;
-        const ImVec2 size{std::min(880.f*ui_scale,float(width)),std::min(700.f*ui_scale,float(height))};
+        const ImVec2 size=state.mods_only?
+            ImVec2{std::min(640.f*ui_scale,float(width)),std::min(520.f*ui_scale,float(height))}:
+            ImVec2{std::min(880.f*ui_scale,float(width)),std::min(700.f*ui_scale,float(height))};
         const auto sizing=state.menu_only||state.resize_settings_window?ImGuiCond_Always:ImGuiCond_FirstUseEver;
         ImGui::SetNextWindowPos({std::max(0.f,(float(width)-size.x)/2),
             std::max(0.f,(float(height)-size.y)/2)},sizing);
@@ -840,7 +881,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
             ImGui::Begin("Terminai settings",nullptr,ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoScrollbar|
                 ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoCollapse);
             Theme::Backdrop(ImGui::GetWindowDrawList(),ImGui::GetWindowPos(),ImGui::GetWindowSize(),ui_scale);
-            Theme::Title("Settings",state.fonts.title,ui_scale);
+            Theme::Title(state.mods_only?"Mods":"Settings",state.fonts.title,ui_scale);
         } else {
             ImGui::Begin("MM3D editor (F1)");
         }
@@ -1261,7 +1302,12 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 BomberCode::enabled.store(state.settings.show_bomber_code);
                 state.status=state.settings.Save(state.directory+"presentation.json")?"QOL setting saved":"QOL save FAILED";
             }
-            help_text("While you are in East Clock Town, shows the current code for the Bombers' hideout in a corner of the screen. You still enter it yourself.");
+            help_text("While you are in East Clock Town, shows the current code for the Bombers' hideout in a corner of the screen. You still enter it yourself. Off by default.");
+            if(ImGui::Checkbox("Show the area name",&state.settings.show_location_title)) {
+                LocationTitle::enabled.store(state.settings.show_location_title);
+                state.status=state.settings.Save(state.directory+"presentation.json")?"QOL setting saved":"QOL save FAILED";
+            }
+            help_text("Shows the name of the area in the top left corner when you enter it, fading in slowly."); 
         };
         const auto difficulty_controls=[&]() {
             int multiplier=state.settings.damage_multiplier;
@@ -1448,18 +1494,22 @@ void Overlay::Frame(unsigned width, unsigned height) {
             qEnvironmentVariable("DEKUI_DIAGNOSTICS") == QStringLiteral("1");
         {
             const float footer=38.f*ui_scale+ImGui::GetStyle().ItemSpacing.y;
-            ImGui::BeginChild("pages",{180.f*ui_scale,-footer},
-                state.menu_only?ImGuiChildFlags_NavFlattened:ImGuiChildFlags_None);
-            for(int i=0;i<int(std::size(pages));++i) {
+            // The Mods window of the main menu shows its page alone, without the page list.
+            if(!state.mods_only) {
+                ImGui::BeginChild("pages",{180.f*ui_scale,-footer},
+                    state.menu_only?ImGuiChildFlags_NavFlattened:ImGuiChildFlags_None);
+                for(int i=0;i<int(std::size(pages));++i) {
 #ifdef __ANDROID__
-                if(i==SaveStatesPage||i==ModsPage)continue;
+                    if(i==SaveStatesPage)continue;
 #endif
-                if(i==DiagnosticsPage&&(!diagnostics_enabled||state.menu_only))continue;
-                if(Theme::NavItem(pages[i],state.page==i,ui_scale))state.page=i;
-                if(state.menu_only)state.nav.Entry(i,state.page==i);
+                    if(i==ModsPage)continue;
+                    if(i==DiagnosticsPage&&(!diagnostics_enabled||state.menu_only))continue;
+                    if(Theme::NavItem(pages[i],state.page==i,ui_scale))state.page=i;
+                    if(state.menu_only)state.nav.Entry(i,state.page==i);
+                }
+                ImGui::EndChild();
+                ImGui::SameLine();
             }
-            ImGui::EndChild();
-            ImGui::SameLine();
             ImGui::BeginChild(pages[state.page],{0,-footer},
                 ImGuiChildFlags_Borders|ImGuiChildFlags_AlwaysUseWindowPadding);
             if(state.menu_only)state.nav.Content();
@@ -1673,12 +1723,14 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 ImGui::TextWrapped("Free software under the GPL. Not affiliated with Nintendo.");
 #ifndef __ANDROID__
                 if(ImGui::Button("Licenses and credits"))about.store(true);
+                if(ImGui::Button("Save file list"))PlayerSettings::export_file_list.store(true);
+                help_text("Writes only the names of the game's files into romfs-file-list.txt next to Terminai.exe, for finding files to change. No game data is copied.");
 #endif
                 end_page();
             }
             if(begin_page("Cheats")){cheats_controls();end_page();}
 #ifndef __ANDROID__
-            if(begin_page("Mods")){mods_controls();end_page();}
+            if(state.mods_only&&begin_page("Mods")){mods_controls();end_page();}
 #endif
             ImGui::EndChild();
         }
@@ -3402,7 +3454,20 @@ const ImDrawData* Overlay::DrawMenu(unsigned width, unsigned height) {
     Frame(width, height);
     auto& state = *impl;
     const ImGuiContext& g = *state.context;
-    if (g.HoveredId && g.HoveredId != state.last_hovered) state.menu_events |= MenuMoved;
+    if (g.HoveredId != state.last_hovered) {
+        // One sound per widget: coming back within half a second stays silent, and two
+        // sounds are at least a tenth of a second apart.
+        if (state.last_hovered) { state.left_id = state.last_hovered; state.left_time = g.Time; }
+        if (g.HoveredId) {
+            const bool again = g.HoveredId == state.sound_id && g.HoveredId == state.left_id &&
+                               g.Time - state.left_time < 0.5;
+            if (!again && g.Time - state.sound_time >= 0.1) {
+                state.menu_events |= MenuMoved;
+                state.sound_id = g.HoveredId;
+                state.sound_time = g.Time;
+            }
+        }
+    }
     state.last_hovered = g.HoveredId;
     if (g.NavId && g.NavCursorVisible) {
         if (g.NavId != state.last_focused) state.menu_events |= MenuMoved;
@@ -3417,6 +3482,7 @@ bool Overlay::MenuGamepad(MenuKey key, bool down) {
     ImGui::SetCurrentContext(state.context);
     auto& nav = state.nav;
     const bool inside = MenuNav::Busy();
+    if (state.mods_only && key == MenuKey::Cancel && down && !inside) return false;
     if (key == MenuKey::Cancel && down) {
         // B closes the settings only from the left side; from the right it steps back.
         if (!inside && !nav.InNested()) {
@@ -3437,10 +3503,11 @@ bool Overlay::MenuGamepad(MenuKey key, bool down) {
     }
     if (key == MenuKey::Previous || key == MenuKey::Next) {
         constexpr int count = DiagnosticsPage; // Diagnostics is not offered without a game.
-        if (down && !inside) {
+        if (down && !inside && !state.mods_only) {
             if (nav.InContent() || nav.InNested()) nav.enter_content = true;
             else nav.focus_list = true;
-            state.page = (state.page + (key == MenuKey::Next ? 1 : count - 1)) % count;
+            do state.page = (state.page + (key == MenuKey::Next ? 1 : count - 1)) % count;
+            while (state.page == ModsPage);
             state.menu_events |= MenuMoved;
         }
         return true;
@@ -3453,6 +3520,7 @@ bool Overlay::MenuGamepad(MenuKey key, bool down) {
 }
 void Overlay::ShowModsPage() {
     impl->page = ModsPage;
+    impl->mods_only = true;
     impl->nav.enter_content = true;
 }
 unsigned Overlay::TakeMenuEvents() {

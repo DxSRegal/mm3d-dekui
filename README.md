@@ -24,7 +24,9 @@ Spielstände enthalten.
 - Eigenes Startfenster mit Controller-Bedienung, eigenen Sounds und Rückkehr ins Hauptmenü im selben Fenster
 - Mod-Menü für eigene RomFS-Mods im Ordner `mods`
 - Lautstärke getrennt nach Musik, Systemtönen, Stimmen, Gegnern, Umgebung sowie Link und Items
-- Cheats-Reiter, Anzeige des Bomber-Codes, Knopf zum Wiederherstellen der Xbox-Belegung
+- Cheats-Reiter, Anzeige des Bomber-Codes (nur auf Wunsch), Knopf zum Wiederherstellen der Xbox-Belegung
+- Hauptmenü als Textmenü mit gleitendem Pfeil, eigenes Mods-Fenster
+- Ortsname oben links beim Betreten eines Gebiets (QOL-Schalter), Knopf „Save file list“ auf der Info-Seite
 - Speicherstände (Save States) mit Warnhinweis, Discord-Status
 
 ## Aus der DekUI-Beschreibung (Original, Englisch)

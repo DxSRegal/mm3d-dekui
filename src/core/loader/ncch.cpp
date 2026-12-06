@@ -389,6 +389,10 @@ ResultStatus AppLoader_NCCH::DumpRomFS(const std::string& target_path) {
     return base_ncch.DumpRomFS(target_path);
 }
 
+ResultStatus AppLoader_NCCH::ListRomFS(const std::string& list_path) {
+    return base_ncch.ListRomFS(list_path);
+}
+
 ResultStatus AppLoader_NCCH::DumpUpdateRomFS(const std::string& target_path) {
     u64 program_id;
     ReadProgramId(program_id);

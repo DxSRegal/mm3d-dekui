@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <QCoreApplication>
@@ -10,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QKeyEvent>
 #include <QMediaPlayer>
 #include <QMouseEvent>
@@ -37,7 +39,8 @@
 
 namespace MM3D {
 
-// The window shown before the game: looping video, logo, Start Game, Settings and Quit.
+// The window shown before the game: looping video, logo and a text menu (Start Game, Settings,
+// Mods, Quit) whose arrow glides to the entry under the mouse.
 // Video, logo and font are the player's own files in the theme folder; all are optional.
 class StartScreen final : public QWidget {
 public:
@@ -51,7 +54,9 @@ public:
         LoadVersion();
         LoadFont();
         LoadLogo();
+        LoadArrow();
         LoadVideo();
+        anim_clock.start();
         auto* timer = new QTimer(this);
         QObject::connect(timer, &QTimer::timeout, this, [this] { Tick(); });
         timer->start(33);
@@ -102,15 +107,13 @@ protected:
             return;
         }
         PaintLogo(painter);
-        static constexpr const char* labels[] = {"Start Game", "Settings", "Mods", "Quit"};
-        for (int i = 0; i < Buttons; ++i)
-            PaintButton(painter, ButtonRect(i), QString::fromLatin1(labels[i]), selected == i);
+        PaintMenu(painter);
         const double s = Scale();
         QFont font(family);
-        font.setPixelSize(std::max(10, int(16 * s)));
+        font.setPixelSize(std::max(10, int(17 * s)));
         painter.setFont(font);
-        painter.setPen(QColor(0x8f, 0x9a, 0xc8));
-        painter.drawText(QRectF(0, 0, width() - 40 * s, height() - 24 * s),
+        painter.setPen(QColor(110, 125, 200));
+        painter.drawText(QRectF(0, 0, width() - 48 * s, height() - 24 * s),
                          Qt::AlignRight | Qt::AlignBottom, version);
         if (leaving && fade_length > 0) {
             const double progress = std::min(1.0, double(fade.elapsed()) / fade_length);
@@ -127,10 +130,23 @@ protected:
         if (leaving)
             return;
         const int over = ButtonAt(event->position());
-        if (over >= 0 && over != hovered) {
-            selected = over;
-            sounds.Play(MenuSounds::Move);
+        if (over != hovered) {
+            if (hovered >= 0) {
+                left_button = hovered;
+                left_clock.restart();
+            }
+            if (over >= 0) {
+                selected = over;
+                // One sound per entry: coming back within half a second stays silent.
+                const bool again = over == sound_button && over == left_button &&
+                                   left_clock.isValid() && left_clock.elapsed() < 500;
+                if (!again) {
+                    sounds.Play(MenuSounds::Move);
+                    sound_button = over;
+                }
+            }
         }
+        kb_active = false;
         hovered = over;
         setCursor(over >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
         update();
@@ -267,6 +283,25 @@ private:
         tint.fillRect(rim.rect(), QColor(0xff, 0xf6, 0xdc, 200));
     }
 
+    // The selection arrow: a png whose name contains "arrow" or "triangle", in theme\menu
+    // or directly in the theme folder. Without one a small triangle is drawn.
+    void LoadArrow() {
+        for (const char* folder : {"menu", ""}) {
+            const auto files = ThemeFolder(folder).entryInfoList(
+                {QStringLiteral("*.png"), QStringLiteral("*.webp")}, QDir::Files, QDir::Name);
+            for (const auto& file : files) {
+                const auto name = file.completeBaseName();
+                if (!name.contains(QStringLiteral("arrow"), Qt::CaseInsensitive) &&
+                    !name.contains(QStringLiteral("triangle"), Qt::CaseInsensitive))
+                    continue;
+                if (arrow.load(file.absoluteFilePath())) {
+                    arrow = arrow.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+                    return;
+                }
+            }
+        }
+    }
+
     void LoadVideo() {
         const auto file =
             FirstFile("video", {QStringLiteral("*.mp4"), QStringLiteral("*.m4v"),
@@ -298,18 +333,66 @@ private:
     }
 
     double Scale() const {
-        return std::min(width() / 1280.0, height() / 720.0);
+        return std::min(width() / 1536.0, height() / 863.0);
     }
-    QRectF ButtonRect(int index) const {
+    static constexpr const char* Labels[] = {"Start Game", "Settings", "Mods", "Quit"};
+    QFont MenuFont() const {
+        QFont font(family);
+        font.setPixelSize(std::max(10, int(30 * Scale())));
+        return font;
+    }
+    // The text of one entry, right aligned below the logo.
+    QRectF EntryRect(int index) const {
         const double s = Scale();
-        const double top = height() / 2.0 + (14 + index * 70) * s;
-        return QRectF(width() - (96 + 320) * s, top, 320 * s, 58 * s);
+        const QFontMetricsF metrics(MenuFont());
+        const double text = metrics.horizontalAdvance(QString::fromLatin1(Labels[index]));
+        const double right = width() - 56 * s;
+        const double middle = height() / 2.0 + (58 + index * 52) * s;
+        return QRectF(right - text, middle - 22 * s, text, 44 * s);
     }
     int ButtonAt(const QPointF& point) const {
+        const double s = Scale();
         for (int i = 0; i < Buttons; ++i)
-            if (ButtonRect(i).contains(point))
+            if (EntryRect(i).adjusted(-60 * s, -4 * s, 30 * s, 4 * s).contains(point))
                 return i;
         return -1;
+    }
+    QSizeF ArrowSize() const {
+        const double height_ = 22 * Scale();
+        const double ratio = arrow.isNull() ? 0.55 : double(arrow.width()) / arrow.height();
+        return QSizeF(height_ * ratio, height_);
+    }
+    QPointF ArrowTarget(int index) const {
+        const QRectF r = EntryRect(index);
+        const QSizeF size = ArrowSize();
+        return QPointF(r.left() - 14 * Scale() - size.width(), r.center().y() - size.height() / 2);
+    }
+    // Moves the arrow and the highlights a little closer to where they belong.
+    bool AnimateMenu() {
+        const double dt = std::clamp(anim_clock.restart() / 1000.0, 0.0, 0.1);
+        const bool active = !leaving && (hovered >= 0 || kb_active);
+        bool moving = false;
+        const auto approach = [&](double& value, double target, double rate) {
+            double next = value + (target - value) * (1 - std::exp(-rate * dt));
+            if (std::abs(target - next) < 0.003)
+                next = target;
+            moving |= next != value;
+            value = next;
+        };
+        const QPointF target = ArrowTarget(selected);
+        // A hidden arrow appears right at its entry instead of flying in from elsewhere.
+        if (active && arrow_alpha < 0.02) {
+            arrow_x = target.x();
+            arrow_y = target.y();
+        }
+        approach(arrow_alpha, active ? 1.0 : 0.0, 14);
+        if (active) {
+            approach(arrow_x, target.x(), 18);
+            approach(arrow_y, target.y(), 18);
+        }
+        for (int i = 0; i < Buttons; ++i)
+            approach(highlight[i], active && selected == i ? 1.0 : 0.0, 14);
+        return moving;
     }
 
     void PaintBackground(QPainter& painter) {
@@ -331,68 +414,62 @@ private:
     }
 
     void PaintLogo(QPainter& painter) {
+        if (logo.isNull())
+            return;
         const double s = Scale();
-        const QRectF box(width() - (44 + 440) * s, height() / 2.0 - 314 * s, 440 * s, 261 * s);
-        if (!logo.isNull()) {
-            const QSizeF size = QSizeF(logo.size()).scaled(box.size(), Qt::KeepAspectRatio);
-            const QRectF target(box.center().x() - size.width() / 2,
-                                box.center().y() - size.height() / 2, size.width(), size.height());
-            const double pad = size.width() / 16;
-            painter.drawImage(target.adjusted(-pad, -pad, pad, pad), glow);
-            for (const QPointF& offset :
-                 {QPointF(-2, 0), QPointF(2, 0), QPointF(0, -2), QPointF(0, 2)})
-                painter.drawImage(target.translated(offset * s), rim);
-            painter.drawImage(target, logo);
-        }
-        const double centre = width() - 264 * s, y = height() / 2.0 - 15 * s;
-        painter.setPen(QPen(QColor(0x6f, 0x86, 0xe8), 1.5 * s));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawLine(QPointF(centre - 120 * s, y), QPointF(centre - 24 * s, y));
-        painter.drawLine(QPointF(centre + 24 * s, y), QPointF(centre + 120 * s, y));
-        const QPointF diamond[] = {{centre, y - 8 * s},
-                                   {centre + 8 * s, y},
-                                   {centre, y + 8 * s},
-                                   {centre - 8 * s, y}};
-        painter.drawPolygon(diamond, 4);
+        const QSizeF box(300 * s, 180 * s);
+        const QSizeF size = QSizeF(logo.size()).scaled(box, Qt::KeepAspectRatio);
+        const QRectF target(width() - 48 * s - size.width(), 40 * s, size.width(), size.height());
+        const double pad = size.width() / 16;
+        painter.drawImage(target.adjusted(-pad, -pad, pad, pad), glow);
+        for (const QPointF& offset :
+             {QPointF(-2, 0), QPointF(2, 0), QPointF(0, -2), QPointF(0, 2)})
+            painter.drawImage(target.translated(offset * s), rim);
+        painter.drawImage(target, logo);
     }
 
-    void PaintButton(QPainter& painter, const QRectF& r, const QString& label, bool active) {
-        const double s = Scale(), cut = 26 * s;
-        QPainterPath path;
-        path.moveTo(r.left(), r.center().y());
-        path.lineTo(r.left() + cut, r.top());
-        path.lineTo(r.right() - cut, r.top());
-        path.lineTo(r.right(), r.center().y());
-        path.lineTo(r.right() - cut, r.bottom());
-        path.lineTo(r.left() + cut, r.bottom());
-        path.closeSubpath();
-        const QColor border = active ? QColor(0xff, 0x6a, 0x2a) : QColor(0x2b, 0x3f, 0x9e);
-        painter.setBrush(Qt::NoBrush);
-        if (active) {
-            for (const int width_ : {16, 10, 6}) {
-                painter.setPen(QPen(QColor(0xff, 0x6a, 0x2a, 34), width_ * s));
-                painter.drawPath(path);
-            }
-        }
-        QLinearGradient fill(r.topLeft(), r.bottomLeft());
-        fill.setColorAt(0, active ? QColor(0x8e, 0x15, 0x26) : QColor(0x11, 0x16, 0x36));
-        fill.setColorAt(1, active ? QColor(0x2c, 0x06, 0x10) : QColor(0x05, 0x06, 0x0f));
-        painter.setBrush(fill);
-        painter.setPen(QPen(border, 2 * s));
-        painter.drawPath(path);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(active ? QColor(0xff, 0xb2, 0x3e) : QColor(0x4f, 0xd8, 0xd0));
-        for (const double x : {r.left() + 36 * s, r.right() - 36 * s}) {
-            const double y = r.center().y(), d = 7 * s;
-            const QPointF gem[] = {{x, y - d}, {x + d, y}, {x, y + d}, {x - d, y}};
-            painter.drawPolygon(gem, 4);
-        }
-        QFont font(family);
-        font.setPixelSize(std::max(10, int(26 * s)));
-        font.setLetterSpacing(QFont::AbsoluteSpacing, 2 * s);
+    void PaintMenu(QPainter& painter) {
+        const double s = Scale();
+        constexpr double quarter = 0.7853981633974483;
+        const QFont font = MenuFont();
+        const QFontMetricsF metrics(font);
         painter.setFont(font);
-        painter.setPen(active ? QColor(0xff, 0xe9, 0xb8) : QColor(0xb9, 0xc6, 0xff));
-        painter.drawText(r, Qt::AlignCenter, label);
+        for (int i = 0; i < Buttons; ++i) {
+            const QRectF r = EntryRect(i);
+            const QString label = QString::fromLatin1(Labels[i]);
+            const double h = std::clamp(highlight[i], 0.0, 1.0);
+            // The caps, not the line, sit on the middle of the entry.
+            const QPointF origin(r.left(), r.center().y() + metrics.capHeight() / 2);
+            if (h > 0.02) {
+                static constexpr double radii[] = {2.5, 5.0};
+                static constexpr int alphas[] = {46, 22};
+                for (int k = 0; k < 2; ++k) {
+                    painter.setPen(QColor(120, 160, 255, int(alphas[k] * h)));
+                    for (int a = 0; a < 8; ++a)
+                        painter.drawText(origin + QPointF(std::cos(a * quarter),
+                                                          std::sin(a * quarter)) * radii[k] * s,
+                                         label);
+                }
+            }
+            const auto mix = [h](int from, int to) { return int(from + (to - from) * h); };
+            painter.setPen(QColor(mix(150, 255), mix(160, 246), mix(200, 215)));
+            painter.drawText(origin, label);
+        }
+        if (arrow_alpha > 0.01) {
+            const QRectF target(QPointF(arrow_x, arrow_y), ArrowSize());
+            painter.setOpacity(arrow_alpha);
+            if (!arrow.isNull()) {
+                painter.drawImage(target, arrow);
+            } else {
+                const QPointF triangle[] = {target.topLeft(),
+                                            QPointF(target.right(), target.center().y()),
+                                            target.bottomLeft()};
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(QColor(255, 246, 215));
+                painter.drawPolygon(triangle, 3);
+            }
+            painter.setOpacity(1.0);
+        }
     }
 
     QPointF Physical(const QPointF& point) const {
@@ -411,6 +488,14 @@ private:
     void Step(int direction) {
         if (leaving)
             return;
+        // The first key press only shows the arrow at the current entry.
+        const bool shown = kb_active || hovered >= 0;
+        kb_active = true;
+        if (!shown) {
+            sounds.Play(MenuSounds::Move);
+            update();
+            return;
+        }
         const int next = std::clamp(selected + direction, 0, Buttons - 1);
         if (next != selected)
             sounds.Play(MenuSounds::Move);
@@ -464,6 +549,7 @@ private:
         menu.reset();
         pressed = -1;
         hovered = -1;
+        kb_active = false;
         sounds.Play(MenuSounds::Back);
         update();
     }
@@ -530,6 +616,8 @@ private:
         ApplyLanguage();
         if (menu)
             RenderMenu();
+        else if (AnimateMenu())
+            update();
         UpdateDiscord();
     }
 
@@ -589,13 +677,17 @@ private:
     MenuSounds sounds;
     Pad pad;
     std::unique_ptr<SettingsMenu> menu;
-    QImage menu_image, frame, logo, glow, rim;
+    QImage menu_image, frame, logo, glow, rim, arrow;
     QMediaPlayer* player{};
     QElapsedTimer since_frame;
     QString family;
     QString version;
-    QElapsedTimer fade;
+    QElapsedTimer fade, anim_clock, left_clock;
+    std::array<double, 4> highlight{};
+    double arrow_x{0}, arrow_y{0}, arrow_alpha{0};
     int selected{0}, pressed{-1}, discord{-1}, hovered{-1}, fade_length{0};
+    int sound_button{-1}, left_button{-1};
+    bool kb_active{false};
     unsigned pad_held{~0u};
     bool starting{false}, leaving{false}, quitting{false}, quit_ready{false};
 };

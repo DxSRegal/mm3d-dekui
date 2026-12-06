@@ -11,6 +11,7 @@ inline std::atomic<int> textures{0}, set_textures{-1};
 inline std::atomic<bool> open_textures{false};
 inline std::atomic<bool> open_cheats{false};
 inline std::atomic<bool> open_mods{false};
+inline std::atomic<bool> export_file_list{false}; // Info page: save the game's file names
 // Map the connected controller again, replacing the automatic profile.
 inline std::atomic<bool> reset_controller{false};
 inline std::atomic<int> reset_controller_status{0}; // 0 idle, 1 mapped, 2 no controller.

@@ -71,7 +71,8 @@ struct Settings {
     bool disable_tatl_reminders = false;
     // Percent per sound group, in the order of Music::Group.
     std::array<int,6> sound_volume{100,100,100,100,100,100};
-    bool show_bomber_code = true;
+    bool show_bomber_code = false;
+    bool show_location_title = true;
     bool single_screen_text = true;
     bool stick_click_controls = true; // First launch only; legacy settings retain their controls.
     bool fix_bloom = true;

@@ -173,7 +173,9 @@ bool Settings::Load(const QString& path) {
     file_select.title.y=value("file_select_title_y",0.f,-512.f,512.f);
     file_select.title.scale=value("file_select_title_scale",1.f,.01f,3.f);
     disable_tatl_reminders=object.value("disable_tatl_reminders").toBool(false);
-    show_bomber_code=object.value("show_bomber_code").toBool(true);
+    // A new key: the code box is off until the player turns it on.
+    show_bomber_code=object.value("show_bomber_code_box").toBool(false);
+    show_location_title=object.value("show_location_title").toBool(true);
     {
         const auto levels=object.value("sound_volume").toArray();
         for(int i=0;i<int(sound_volume.size());++i)
@@ -650,7 +652,8 @@ bool Settings::Save(const QString& path) const {
     object.insert("sword_activate_owls",sword_activate_owls);
     object.insert("disable_bomber_approach",disable_bomber_approach);
     object.insert("disable_tatl_reminders",disable_tatl_reminders);
-    object.insert("show_bomber_code",show_bomber_code);
+    object.insert("show_bomber_code_box",show_bomber_code);
+    object.insert("show_location_title",show_location_title);
     {
         QJsonArray levels;
         for(const int level:sound_volume)levels.append(level);

@@ -1556,7 +1556,7 @@ void GMainWindow::ConnectWidgetEvents() {
             const auto old_profiles=Settings::values.input_profiles;
             const auto old_touch_maps=Settings::values.touch_from_button_maps;
             const int old_profile=Settings::values.current_input_profile_index;
-            QDialog dialog(this);dialog.setWindowTitle(tr("Dekui controls"));
+            QDialog dialog(this);dialog.setWindowTitle(tr("Terminai controls"));
             auto* layout=new QVBoxLayout(&dialog);
             auto* input=new ConfigureInput(system,&dialog);layout->addWidget(input);
             auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);
@@ -2022,7 +2022,7 @@ void GMainWindow::BootGame(const QString& filename) {
 #ifdef ENABLE_MM3D_GAME_FOLDER
     const auto expected=QFileInfo(MM3D::GameFolder::Rom()).canonicalFilePath();
     if (expected.isEmpty() || QFileInfo(filename).canonicalFilePath()!=expected) {
-        QMessageBox::critical(this, tr("MM3D setup"), tr("Only the supported game in the Dekui folder can be opened in this build."));
+        QMessageBox::critical(this, tr("MM3D setup"), tr("Only the supported game in the Terminai folder can be opened in this build."));
         return;
     }
     MM3D::ModLayers::Set(MM3D::Mods::Layers(MM3D::GameFolder::Root()+QStringLiteral("/mods")));
@@ -4975,8 +4975,8 @@ void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std:
 
 void GMainWindow::UpdateWindowTitle() {
 #ifdef ENABLE_MM3D_GAME_FOLDER
-    setWindowTitle(QStringLiteral("Dekui"));
-    if(render_window)render_window->setWindowTitle(QStringLiteral("Dekui"));
+    setWindowTitle(QStringLiteral("Terminai"));
+    if(render_window)render_window->setWindowTitle(QStringLiteral("Terminai"));
     return;
 #endif
     const QString full_name = QString::fromUtf8(Common::g_build_fullname);
@@ -5157,7 +5157,7 @@ int LaunchQtFrontend(int argc, char* argv[]) {
     QCoreApplication::setOrganizationDomain(QStringLiteral("azahar_emu.org"));
     QCoreApplication::setApplicationName(QStringLiteral("Azahar"));
 #ifdef ENABLE_MM3D_GAME_FOLDER
-    QCoreApplication::setApplicationName(QStringLiteral("Dekui"));
+    QCoreApplication::setApplicationName(QStringLiteral("Terminai"));
     QGuiApplication::setDesktopFileName(QStringLiteral("io.github.tgacquin.dekui"));
 #else
     QGuiApplication::setDesktopFileName(QStringLiteral("org.azahar_emu.Azahar"));
@@ -5191,11 +5191,11 @@ int LaunchQtFrontend(int argc, char* argv[]) {
         return 1;
     }
     if (const auto error=MM3D::GameFolder::Prepare(); !error.isEmpty()) {
-        QMessageBox::critical(nullptr, QStringLiteral("Dekui setup"), error);
+        QMessageBox::critical(nullptr, QStringLiteral("Terminai setup"), error);
         return 1;
     }
     if (const auto error=MM3D::GameFolder::Validate(); !error.isEmpty()) {
-        QMessageBox::critical(nullptr, QStringLiteral("Dekui setup"), error);
+        QMessageBox::critical(nullptr, QStringLiteral("Terminai setup"), error);
         return 1;
     }
     FileUtil::SetUserPath(MM3D::GameFolder::User().toStdString());

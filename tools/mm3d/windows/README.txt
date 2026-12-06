@@ -1,17 +1,17 @@
 Dekui for Windows x64
 
 Extract the entire ZIP into a writable location. Open the dekui folder, then
-run Dekui.exe.
+run Terminai.exe.
 Keep its DLLs, plugins, tools, resources, and runtime folders together.
 Windows 10/11 x64 and a Vulkan-capable graphics driver are required.
 A private Python runtime is included for setup and resource upgrades.
 No separate Python installation or PATH changes are needed.
 
 Put exactly one decrypted USA v1.1 game-card dump (.cci or .3ds) beside
-Dekui.exe, then launch it. Any filename is accepted. Use a game card with v1.1
+Terminai.exe, then launch it. Any filename is accepted. Use a game card with v1.1
 preinstalled. First launch silently prepares the included Restoration and
 HD HUD layouts in user/ before opening the game. Allow extra time on first launch. No file-selection prompts or mod downloads are needed.
-The game is used in place, never moved or duplicated. Keep it beside Dekui.exe;
+The game is used in place, never moved or duplicated. Keep it beside Terminai.exe;
 missing/unsupported games block gameplay.
 Project Restoration is included with its license and matching source under
 resources/mm3d/project-restoration. Game files are not included.

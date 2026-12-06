@@ -755,7 +755,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
         if(const float hold=PlayerSettings::exit_hold.load();hold>0) {
             // From top to bottom: the animation, the bar it runs along, and what will happen.
             const bool closing=PlayerSettings::exit_quits.load();
-            const char* label=closing?"Hold to close Dekui - unsaved progress will be lost"
+            const char* label=closing?"Hold to close Terminai - unsaved progress will be lost"
                                      :"Hold to return to the main menu - unsaved progress will be lost";
             const float label_size=15.f*scale;
             const auto size=ImGui::GetFont()->CalcTextSizeA(label_size,FLT_MAX,0,label);
@@ -1188,13 +1188,13 @@ void Overlay::Frame(unsigned width, unsigned height) {
             if(ImGui::Button("Reset shader cache (restart required)")) {
                 const auto error=ShaderCacheReset::Request(state.directory);
                 shader_reset_error=error;
-                state.status=error.isEmpty()?"Shader cache reset scheduled. Close and reopen Dekui to apply.":error;
+                state.status=error.isEmpty()?"Shader cache reset scheduled. Close and reopen Terminai to apply.":error;
             }
             hover_help("Clears this game's shader and pipeline caches on the next launch. Shaders will rebuild as you play, which may temporarily increase stuttering. Saves, settings and texture packs are kept.");
             if(!shader_reset_error.isEmpty())
                 ImGui::TextWrapped("%s",shader_reset_error.toUtf8().constData());
             else if(ShaderCacheReset::Pending(state.directory))
-                ImGui::TextWrapped("Shader cache reset scheduled. Close and reopen Dekui to apply.");
+                ImGui::TextWrapped("Shader cache reset scheduled. Close and reopen Terminai to apply.");
             else if(ShaderCacheReset::completed.load())
                 ImGui::TextWrapped("Shader cache reset complete. Shaders will rebuild as you play.");
 #ifdef ENABLE_MM3D_GAME_FOLDER
@@ -1206,7 +1206,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 else if(state.settings.Load(state.directory+"presentation.json")) {
                     ApplyPresentationSettings(state.settings);
                     menu_reset_status="Menu layouts reset. Previous settings backed up.";
-                } else menu_reset_status="Could not reload reset settings. Restart Dekui.";
+                } else menu_reset_status="Could not reload reset settings. Restart Terminai.";
             }
             hover_help("Restores the Songs, file-select, item-selection, mask-selection and Gear photo layouts to this release's defaults. Keeps gameplay settings, controls and HUD preferences. Backs up your previous settings.");
             if(!menu_reset_status.isEmpty())ImGui::TextWrapped("%s",menu_reset_status.toUtf8().constData());
@@ -1243,7 +1243,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 PlayerSettings::game_language_status.store(1);
                 PlayerSettings::set_game_language.store(languages[selected]);
             }
-            hover_help("Changes the game's text language. Restart Dekui to apply. Settings menus remain in English.");
+            hover_help("Changes the game's text language. Restart Terminai to apply. Settings menus remain in English.");
             if(PlayerSettings::game_language_status.load()==3)
                 ImGui::TextWrapped("Could not save the game language. Try selecting it again.");
         };
@@ -1290,7 +1290,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
             changed|=ImGui::Checkbox("Increase purchase prices and fees",&state.settings.double_prices);
             ImGui::BeginDisabled(!state.settings.double_prices);
             changed|=ImGui::SliderInt("Price multiplier",&state.settings.price_multiplier,2,3,"%dx",ImGuiSliderFlags_AlwaysClamp);
-            help_text("Multiplies purchase prices and fees. All-Night Mask, Biggest Bomb Bag upgrade and Chateau Romani cost at most 500 rupees. Restart Dekui after changing these settings.");
+            help_text("Multiplies purchase prices and fees. All-Night Mask, Biggest Bomb Bag upgrade and Chateau Romani cost at most 500 rupees. Restart Terminai after changing these settings.");
             ImGui::EndDisabled();
             if(ImGui::Button("Reset difficulty")){multiplier=1;state.settings.weaker_enhanced_defense=false;state.settings.red_potion_hearts=20;state.settings.blue_potion_hearts=20;state.settings.bottled_fairy_hearts=10;state.settings.disable_heart_drops=false;state.settings.disable_rupee_drops=false;state.settings.disable_fairy_drops=false;state.settings.disable_magic_drops=false;state.settings.disable_ammo_pickups=false;state.settings.double_prices=false;state.settings.price_multiplier=2;state.settings.lose_rupees_on_death=false;state.settings.world_ends_on_death=false;state.settings.advance_six_hours_on_death=false;state.settings.fast_time=false;changed=true;}
             if(changed){state.settings.damage_multiplier=multiplier;Difficulty::damage_multiplier.store(multiplier);
@@ -1504,14 +1504,14 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 if(ImGui::Checkbox("Async shader compilation (restart required)",&async))
                     set_async_shaders.store(async);
                 if(ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Restart Dekui for this change to take effect.\nCompiles shaders in the background.\nMay temporarily cause missing graphics while shaders compile.");
+                    ImGui::SetTooltip("Restart Terminai for this change to take effect.\nCompiles shaders in the background.\nMay temporarily cause missing graphics while shaders compile.");
                 bool custom=textures.load()!=0;
                 if(ImGui::Checkbox("Use custom textures",&custom))set_textures.store(custom);
                 if(ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Load a compatible texture pack from your texture folder.\nRestart Dekui after adding or replacing texture files.");
+                    ImGui::SetTooltip("Load a compatible texture pack from your texture folder.\nRestart Terminai after adding or replacing texture files.");
 #ifndef __ANDROID__
                 if(ImGui::Button("Open texture folder"))open_textures.store(true);
-                help_text("Restart Dekui after installing or changing a texture pack.");
+                help_text("Restart Terminai after installing or changing a texture pack.");
                 if(ImGui::Button("Toggle fullscreen"))fullscreen.store(true);
 #endif
                 if(!state.menu_only)ImGui::Text("Game: %.1f FPS | Presentation: %.1f FPS",state.timing.guest_fps,state.timing.host_fps);
@@ -1553,7 +1553,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 }
                 ImGui::EndDisabled();
                 ImGui::Separator();
-                ImGui::TextColored(Theme::Color(143,154,200),"Files are kept in the Save States folder next to Dekui.exe. Save states from an older DekUI build cannot be loaded.");
+                ImGui::TextColored(Theme::Color(143,154,200),"Files are kept in the Save States folder next to Terminai.exe. Save states from an older DekUI build cannot be loaded.");
                 if(ask_save)ImGui::OpenPopup("Overwrite save state?");
                 if(ask_load)ImGui::OpenPopup("Load save state?");
                 if(ImGui::BeginPopupModal("Overwrite save state?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -1652,7 +1652,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
                     {"Esc (tap)","Leave fullscreen"},
                     {"Esc (hold)","Back to the main menu"},
                     {"Select + Start (hold)","Back to the main menu (controller)"},
-                    {"Shift + Esc (hold)","Close Dekui"}}});
+                    {"Shift + Esc (hold)","Close Terminai"}}});
                 table("Menus with a controller",std::array<Row,4>{{
                     {"D-pad / stick","Move"},
                     {"A","Select; on a tab: go to its options"},
@@ -1690,11 +1690,11 @@ void Overlay::Frame(unsigned width, unsigned height) {
         } else {
             if(Theme::HexButton("Resume",button,true,ui_scale))ToggleOverlay();
             ImGui::SameLine();
-            if(Theme::HexButton("Quit game",button,false,ui_scale))ImGui::OpenPopup("Quit Dekui?");
+            if(Theme::HexButton("Quit game",button,false,ui_scale))ImGui::OpenPopup("Quit Terminai?");
             ImGui::SameLine();
             ImGui::TextColored(Theme::Color(143,154,200),"F1 to close");
         }
-        if(ImGui::BeginPopupModal("Quit Dekui?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+        if(ImGui::BeginPopupModal("Quit Terminai?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::TextUnformatted("Save your progress in the game before quitting.");
             if(ImGui::Button("Quit")){quit.store(true);ImGui::CloseCurrentPopup();}
             ImGui::SameLine();if(ImGui::Button("Cancel"))ImGui::CloseCurrentPopup();

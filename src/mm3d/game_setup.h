@@ -13,13 +13,13 @@ inline QString Prepare() {
     const auto rom=Rom();
     if(rom.isEmpty())return MissingGameMessage();
     const auto helper=Root()+QStringLiteral("/tools/mm3d/graphical_setup.py");
-    if(!QFileInfo::exists(helper))return QStringLiteral("Setup files are missing. Extract the entire Dekui download and keep the app beside its tools and resources folders.");
+    if(!QFileInfo::exists(helper))return QStringLiteral("Setup files are missing. Extract the entire Terminai download and keep the app beside its tools and resources folders.");
 #ifdef Q_OS_WIN
     const auto python=Root()+QStringLiteral("/runtime/python/python.exe");
-    if(!QFileInfo(python).isFile())return QStringLiteral("The bundled setup runtime is missing. Extract the complete Dekui ZIP again, keeping its runtime folder beside Dekui.exe.");
+    if(!QFileInfo(python).isFile())return QStringLiteral("The bundled setup runtime is missing. Extract the complete Terminai ZIP again, keeping its runtime folder beside Terminai.exe.");
 #elif defined(Q_OS_MACOS)
     const auto python=QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(QStringLiteral("../Resources/runtime/python/bin/python3"));
-    if(!QFileInfo(python).isExecutable())return QStringLiteral("The bundled setup runtime is missing. Extract the complete Dekui ZIP again; do not remove files inside Dekui.app.");
+    if(!QFileInfo(python).isExecutable())return QStringLiteral("The bundled setup runtime is missing. Extract the complete Terminai ZIP again; do not remove files inside Dekui.app.");
 #else
     const auto python=QStandardPaths::findExecutable(QStringLiteral("python3"));
     if(python.isEmpty())return QStringLiteral("Python 3.9 or newer is required for setup and resource checks.");
@@ -29,7 +29,7 @@ inline QString Prepare() {
     QString error;
     QObject::connect(&process,&QProcess::errorOccurred,&loop,[&](QProcess::ProcessError failure){
         if(failure==QProcess::FailedToStart) {
-            error=QStringLiteral("Could not start the setup helper. Check that the full Dekui package was extracted and its setup runtime is available.");
+            error=QStringLiteral("Could not start the setup helper. Check that the full Terminai package was extracted and its setup runtime is available.");
             loop.quit();
         }
     });

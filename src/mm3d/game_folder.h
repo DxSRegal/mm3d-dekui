@@ -51,7 +51,7 @@ inline QString FindRom(const QString& root) {
 }
 inline QString Rom() { return FindRom(Root()); }
 inline QString MissingGameMessage() {
-    return QStringLiteral("Place exactly one decrypted USA or Europe v1.1 game-card dump (.cci or .3ds) into the rom folder, then launch Dekui again. Use a game card with v1.1 preinstalled.");
+    return QStringLiteral("Place exactly one decrypted USA or Europe v1.1 game-card dump (.cci or .3ds) into the rom folder, then launch Terminai again. Use a game card with v1.1 preinstalled.");
 }
 inline QString User() { return Root() + QStringLiteral("/user/"); }
 inline QString Validate() {
@@ -81,7 +81,7 @@ inline QString Validate() {
     if(setup[QStringLiteral("resource_version")].toInt()!=2 ||
        setup[QStringLiteral("layout_version")].toInt()!=4 ||
        QFileInfo::exists(User()+QStringLiteral("setup/resource-upgrade-pending")))
-        return QStringLiteral("Game resource upgrade is incomplete. Close Dekui and launch again to retry. Preserve your user folder and its upgrade backups.");
+        return QStringLiteral("Game resource upgrade is incomplete. Close Terminai and launch again to retry. Preserve your user folder and its upgrade backups.");
     Titles::Select(rom->title); // mods/ and textures/ folders follow the installed region.
     return {};
 }

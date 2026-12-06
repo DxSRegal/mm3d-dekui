@@ -37,7 +37,7 @@ def package(bundle, output, python_archive):
         raise ValueError('Missing Qt Windows platform plugin')
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / 'dekui'; root.mkdir()
-        shutil.copy2(bundle / 'azahar.exe', root / 'Dekui.exe')
+        shutil.copy2(bundle / 'azahar.exe', root / 'Terminai.exe')
         install_python(python_archive, root / 'runtime/python')
         # The CI bundle is clean; only deployment files are accepted here.
         for p in bundle.rglob('*'):

@@ -568,7 +568,7 @@ private:
         DiscordRichPresence presence{};
         presence.details = shown ? "Im Hauptmenü" : "Rettet Termina";
         presence.largeImageKey = "logo";
-        presence.largeImageText = "Dekui";
+        presence.largeImageText = "Terminai";
         Discord_UpdatePresence(&presence);
 #endif
     }

@@ -9,8 +9,8 @@ Project Restoration and the required HUD layouts are included. Optional custom t
 ## Windows
 
 1. Extract `Dekui-1.0.0-beta.2-Windows-x64.zip` into a writable location and open the `dekui` folder.
-2. Keep `Dekui.exe`, its DLLs, and the `plugins`, `tools`, `resources`, and `runtime` folders together.
-3. Put your game beside `Dekui.exe`, then open it.
+2. Keep `Terminai.exe`, its DLLs, and the `plugins`, `tools`, `resources`, and `runtime` folders together.
+3. Put your game beside `Terminai.exe`, then open it.
 
 Windows 10/11 x64 and a Vulkan-capable graphics driver are required. Python is bundled privately for setup; you do not need to install it or modify PATH. The application is unsigned.
 

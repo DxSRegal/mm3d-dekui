@@ -13,6 +13,8 @@ from package_deck import ROOT, SCRIPTS
 
 PLAYER_FOLDERS = {
     'rom': 'Hier kommt deine eigene Spieldatei (.3ds oder .cci) hinein. Nur eine Datei.',
+    'theme': 'Hier kommen die Lade-Animation (MM Loading.gif) und, wenn du magst, eine '
+             'version.txt hinein. Deren erste Zeile steht unten rechts im Startfenster.',
     'theme/fonts': 'Hier kommt deine Schriftart (.otf oder .ttf) hinein.',
     'theme/logo': 'Hier kommt dein Logo (.png) fuer das Startfenster hinein.',
     'theme/video': 'Hier kommt dein Hintergrundvideo (.mp4) fuer das Startfenster hinein.',

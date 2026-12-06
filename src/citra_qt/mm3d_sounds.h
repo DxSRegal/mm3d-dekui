@@ -47,8 +47,8 @@ public:
                                                       Qt::CaseInsensitive))
                     continue;
                 sounds[id] = Load(file.absoluteFilePath());
-                if (id == Bell || id == Close)
-                    sounds[id] = Reverb(sounds[id], rate);
+                sounds[id] = Reverb(sounds[id], rate,
+                                    id == Bell || id == Close ? Hall{} : LightHall);
                 break;
             }
         }

@@ -25,6 +25,9 @@ cp "$video_plugin" build-windows/bundle/plugins/multimedia/
 ldd "$video_plugin" | awk '$3 ~ /^\/ucrt64\/bin\// {print $3}' | while read -r dll; do
   [ -e "build-windows/bundle/$(basename "$dll")" ] || cp "$dll" build-windows/bundle/
 done
+# The player's GIF on the hold bar needs Qt's GIF reader.
+mkdir -p build-windows/bundle/plugins/imageformats
+cp /ucrt64/share/qt6/plugins/imageformats/qgif.dll build-windows/bundle/plugins/imageformats/
 mkdir -p build-windows/bundle/licenses
 cp -R /ucrt64/share/licenses/. build-windows/bundle/licenses/
 python tools/mm3d/windows_python.py build-windows/python-embed.zip

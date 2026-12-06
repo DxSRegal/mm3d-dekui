@@ -30,6 +30,8 @@ def check(package):
                         'import ctypes, os, sys; os.add_dll_directory(sys.argv[1]); ctypes.WinDLL(sys.argv[2])',
                         str(root), str(root / 'plugins/multimedia/ffmpegmediaplugin.dll')],
                        cwd=tmp, env=env, check=True, timeout=60)
+        if not (root / 'plugins/imageformats/qgif.dll').is_file():
+            raise RuntimeError('Missing Qt GIF plugin')
         helper = root / 'tools/mm3d/graphical_setup.py'
         subprocess.run([str(python), '-B', str(helper), '--help'],
                        cwd=tmp, env=env, check=True, timeout=30)

@@ -6,6 +6,7 @@
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION
 #include "mm3d/player_settings.h"
+#include "mm3d/quick_states.h"
 #include "mm3d/shader_cache_reset.h"
 #include "mm3d/titles.h"
 #include "mm3d/translation.h"
@@ -38,7 +39,6 @@
 #include <QIcon>
 #include <QLabel>
 #include <QMessageBox>
-#include <QProcess>
 #include <QPalette>
 #include <QSysInfo>
 #include <QtConcurrent/QtConcurrentMap>
@@ -605,13 +605,18 @@ void GMainWindow::ShowStartScreen(const QString& rom_path) {
         start_screen = nullptr;
         old->hide();
         old->deleteLater();
-        // BootGame enters fullscreen itself and must remember the windowed geometry.
-        if (isFullScreen()) {
-            showNormal();
-        }
+        // The game starts in this window as it is, without leaving fullscreen first.
         BootGame(rom_path);
+        if (!emulation_running && !start_screen) {
+            ShowStartScreen(rom_path);
+        }
     });
     start_screen = screen;
+    // Black instead of an empty grey window while the game is loading.
+    auto background = ui->centralwidget->palette();
+    background.setColor(QPalette::Window, Qt::black);
+    ui->centralwidget->setPalette(background);
+    ui->centralwidget->setAutoFillBackground(true);
     ui->centralwidget->layout()->addWidget(screen);
     if (ui->action_Fullscreen->isChecked()) {
         showFullScreen();
@@ -630,6 +635,7 @@ void GMainWindow::UpdateGameControls() {
     const bool tapped = Player::escape_pressed.exchange(false);
     if (!emulation_running || !emu_thread) {
         Player::escape_down.store(false);
+        Player::quit_down.store(false);
         Player::exit_hold.store(0.f);
         holding = false;
         return;
@@ -645,33 +651,46 @@ void GMainWindow::UpdateGameControls() {
     const bool active = QGuiApplication::applicationState() == Qt::ApplicationActive;
     if (!active) {
         Player::escape_down.store(false);
+        Player::quit_down.store(false);
     }
     const bool escape = Player::escape_down.load();
+    const bool quit = Player::quit_down.load();
     const unsigned combo = MM3D::Pad::Select | MM3D::Pad::Start;
-    const bool down = active && (escape || (buttons & combo) == combo);
+    const bool down = active && (quit || escape || (buttons & combo) == combo);
     const auto now = std::chrono::steady_clock::now();
     const auto held = [&] {
         return std::chrono::duration_cast<std::chrono::milliseconds>(now - hold_since).count();
     };
     if (down) {
-        if (!holding) {
+        // Switching between "main menu" and "close" starts the bar again.
+        if (!holding || holding_quit != quit) {
             holding = true;
+            holding_quit = quit;
             holding_escape = escape;
             hold_since = now;
         }
         // The bar appears after a moment so that a tap does not flash it.
-        const float progress = std::clamp((float(held()) - 300.f) / 1200.f, 0.f, 1.f);
+        const float progress = std::clamp((float(held()) - 300.f) / 2000.f, 0.f, 1.f);
+        Player::exit_quits.store(holding_quit);
         Player::exit_hold.store(progress);
 #ifdef ENABLE_MM3D_GAME_FOLDER
         if (progress >= 1.f) {
             holding = false;
-            ReturnToStartScreen();
+            Player::exit_hold.store(0.f);
+            Player::escape_down.store(false);
+            Player::quit_down.store(false);
+            if (holding_quit) {
+                const QScopedValueRollback<bool> confirmed{close_already_confirmed, true};
+                close();
+            } else {
+                ReturnToStartScreen();
+            }
         }
 #endif
         return;
     }
     const bool tap = active && !escape &&
-                     ((holding && holding_escape && held() < 400) || (!holding && tapped));
+                     ((holding && holding_escape && !holding_quit && held() < 400) || (!holding && tapped));
     holding = false;
     Player::exit_hold.store(0.f);
     if (tap) {
@@ -682,12 +701,26 @@ void GMainWindow::UpdateGameControls() {
 
 #ifdef ENABLE_MM3D_GAME_FOLDER
 void GMainWindow::ReturnToStartScreen() {
-    // A fresh process shows the start screen again with nothing left over from the game.
-    qApp->setProperty("mm3dRestart", true);
-    MM3D::PlayerSettings::exit_hold.store(0.f);
-    MM3D::PlayerSettings::escape_down.store(false);
-    const QScopedValueRollback<bool> confirmed{close_already_confirmed, true};
-    close();
+    if (!emulation_running || start_screen) {
+        return;
+    }
+    SetTurboEnabled(false);
+    play_time_manager->Stop();
+    keep_window_mode = true;
+    ShutdownGame();
+    keep_window_mode = false;
+    if (emulation_running) {
+        return;
+    }
+    Settings::RestoreGlobalState(false);
+    // Nothing the finished game still had queued may reach the next one.
+    MM3D::QuickStates::request.store(0);
+    MM3D::PlayerSettings::mute_toggle.store(false);
+    mouse_hide_timer.stop();
+    ShowMouseCursor();
+    game_list->hide();
+    game_list_placeholder->hide();
+    ShowStartScreen(MM3D::GameFolder::Rom());
 }
 #endif
 
@@ -1324,16 +1357,28 @@ bool GApplicationEventFilter::eventFilter(QObject* object, QEvent* event) {
             event->accept();
             return true;
         }
-        if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier &&
+        if (key->key() == Qt::Key_Shift && event->type() == QEvent::KeyRelease &&
+            !key->isAutoRepeat()) {
+            MM3D::PlayerSettings::quit_down.store(false);
+        }
+        if (key->key() == Qt::Key_Escape &&
+            (key->modifiers() == Qt::NoModifier || key->modifiers() == Qt::ShiftModifier ||
+             event->type() == QEvent::KeyRelease) &&
             !MM3D::menu_without_game.load() &&
             (qobject_cast<GMainWindow*>(window) || qobject_cast<GRenderWindow*>(window))) {
-            // A tap leaves fullscreen, holding returns to the main menu.
+            // A tap leaves fullscreen, holding returns to the main menu and holding
+            // Shift + Esc closes Dekui.
             if (!key->isAutoRepeat()) {
                 if (event->type() == QEvent::KeyPress) {
-                    MM3D::PlayerSettings::escape_down.store(true);
-                    MM3D::PlayerSettings::escape_pressed.store(true);
+                    if (key->modifiers() == Qt::ShiftModifier) {
+                        MM3D::PlayerSettings::quit_down.store(true);
+                    } else {
+                        MM3D::PlayerSettings::escape_down.store(true);
+                        MM3D::PlayerSettings::escape_pressed.store(true);
+                    }
                 } else if (event->type() == QEvent::KeyRelease) {
                     MM3D::PlayerSettings::escape_down.store(false);
+                    MM3D::PlayerSettings::quit_down.store(false);
                 }
             }
             event->accept();
@@ -2127,7 +2172,7 @@ void GMainWindow::ShutdownGame() {
         return;
     }
 
-    if (ui->action_Fullscreen->isChecked()) {
+    if (ui->action_Fullscreen->isChecked() && !keep_window_mode) {
         HideFullscreen();
     }
 
@@ -3244,7 +3289,10 @@ void GMainWindow::ToggleSecondaryFullscreen() {
 
 void GMainWindow::ShowFullscreen() {
     if (ui->action_Single_Window_Mode->isChecked()) {
-        UISettings::values.geometry = saveGeometry();
+        // Already fullscreen (start screen): keep the remembered windowed geometry.
+        if (!isFullScreen()) {
+            UISettings::values.geometry = saveGeometry();
+        }
         ui->menubar->hide();
         statusBar()->hide();
 #ifdef NEEDS_ROUND_CORNERS_FIX
@@ -4574,7 +4622,9 @@ void GMainWindow::closeEvent(QCloseEvent* event) {
 
     // Shutdown session if the emu thread is active...
     if (emu_thread) {
+        keep_window_mode = true;
         ShutdownGame();
+        keep_window_mode = false;
     }
 
     // Save settings in case they were changed from outside the configuration menu.
@@ -5145,11 +5195,5 @@ int LaunchQtFrontend(int argc, char* argv[]) {
     app.processEvents();
 
     int result = app.exec();
-#ifdef ENABLE_MM3D_GAME_FOLDER
-    if (app.property("mm3dRestart").toBool()) {
-        QProcess::startDetached(QCoreApplication::applicationFilePath(), {},
-                                QCoreApplication::applicationDirPath());
-    }
-#endif
     return result;
 }

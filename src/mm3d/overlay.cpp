@@ -27,6 +27,10 @@
 #ifdef ANDROID
 #include "common/android_utils.h"
 #endif
+#ifndef __ANDROID__
+#include "mm3d/hold_gif.h"
+#endif
+#include "mm3d/menu_nav.h"
 #include "mm3d/diagnostics.h"
 #include "mm3d/discord_area.h"
 #include "mm3d/layout_reset.h"
@@ -413,6 +417,10 @@ struct Overlay::Impl {
     int notice{};
     double notice_until{};
     int page{};
+    MenuNav nav;
+#ifndef __ANDROID__
+    HoldGif hold_gif;
+#endif
     Theme::Fonts fonts;
     vk::RenderPass renderpass;
     ImGuiContext* context{};
@@ -524,6 +532,9 @@ Overlay::Overlay(const Vulkan::Instance& instance, vk::Format format, unsigned i
         .addressModeU = vk::SamplerAddressMode::eClampToEdge,
         .addressModeV = vk::SamplerAddressMode::eClampToEdge,
         .addressModeW = vk::SamplerAddressMode::eClampToEdge});
+#ifndef __ANDROID__
+    state.hold_gif.Load(*ImGui::GetIO().Fonts);
+#endif
     ImGui_ImplVulkan_CreateFontsTexture();
     LoadState(state);
 }
@@ -621,7 +632,7 @@ void Overlay::LoadState(Impl& state) {
 }
 Overlay::~Overlay() {
     // The next game session must read the price setting again.
-    if (impl->menu_only) Prices::initialized = false;
+    Prices::initialized = false;
     Fog::disabled.store(false);
     WidescreenProbe::Stop();
     Widescreen::enabled.store(false);
@@ -721,16 +732,38 @@ void Overlay::Frame(unsigned width, unsigned height) {
             draw->AddText(ImGui::GetFont(),font_size,pos,IM_COL32(255,255,255,255),label);
         }
         if(const float hold=PlayerSettings::exit_hold.load();hold>0) {
-            constexpr const char* label="Hold to return to the main menu - unsaved progress will be lost";
+            // From top to bottom: the animation, the bar it runs along, and what will happen.
+            const char* label=PlayerSettings::exit_quits.load()
+                ?"Hold to close Dekui - unsaved progress will be lost"
+                :"Hold to return to the main menu - unsaved progress will be lost";
             const auto size=ImGui::GetFont()->CalcTextSizeA(font_size,FLT_MAX,0,label);
-            const ImVec2 pos{(float(width)-size.x)/2,float(height)-margin-padding*2-size.y-8.f*scale};
-            draw->AddRectFilled({pos.x-padding,pos.y-padding},
-                {pos.x+size.x+padding,pos.y+size.y+padding+12.f*scale},IM_COL32(0,0,0,190),5.f*scale);
-            draw->AddText(ImGui::GetFont(),font_size,pos,IM_COL32(255,255,255,255),label);
-            const float top=pos.y+size.y+6.f*scale;
-            draw->AddRectFilled({pos.x,top},{pos.x+size.x,top+6.f*scale},IM_COL32(60,60,80,255));
-            draw->AddRectFilled({pos.x,top},{pos.x+size.x*std::min(hold,1.f),top+6.f*scale},
+            const float bar_width=std::max(size.x,520.f*scale),bar_height=8.f*scale,gap=8.f*scale;
+            float gif_height=0,gif_width=0;
+            if(!state.hold_gif.Empty()) {
+                gif_height=84.f*scale;
+                gif_width=gif_height*state.hold_gif.Aspect();
+                if(gif_width>bar_width/3) {
+                    gif_width=bar_width/3;
+                    gif_height=gif_width/state.hold_gif.Aspect();
+                }
+            }
+            const float left=(float(width)-bar_width)/2;
+            const float text_top=float(height)-margin-padding-size.y;
+            const float bar_top=text_top-gap-bar_height;
+            const float gif_top=bar_top-gif_height-(gif_height>0?2.f*scale:0.f);
+            draw->AddRectFilled({left-padding,gif_top-padding},
+                {left+bar_width+padding,text_top+size.y+padding},IM_COL32(0,0,0,190),5.f*scale);
+            const float progress=std::min(hold,1.f);
+            if(gif_height>0) {
+                const float x=left+(bar_width-gif_width)*progress;
+                state.hold_gif.Draw(*draw,ImGui::GetIO().Fonts->TexID,now,
+                    {x,gif_top},{x+gif_width,gif_top+gif_height});
+            }
+            draw->AddRectFilled({left,bar_top},{left+bar_width,bar_top+bar_height},IM_COL32(60,60,80,255));
+            draw->AddRectFilled({left,bar_top},{left+bar_width*progress,bar_top+bar_height},
                 IM_COL32(255,106,42,255));
+            draw->AddText(ImGui::GetFont(),font_size,{(float(width)-size.x)/2,text_top},
+                IM_COL32(255,255,255,255),label);
         }
     }
 #endif
@@ -1333,7 +1366,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
             qEnvironmentVariable("DEKUI_DIAGNOSTICS") == QStringLiteral("1");
         {
             static constexpr const char* pages[]={"General","Save States","Graphics","HUD","Difficulty",
-                "Restoration","QOL","Audio","Controls","About","Diagnostics"};
+                "Restoration","QOL","Audio","Controls","Dekui Controls","About","Info","Diagnostics"};
             const float footer=38.f*ui_scale+ImGui::GetStyle().ItemSpacing.y;
             ImGui::BeginChild("pages",{180.f*ui_scale,-footer},
                 state.menu_only?ImGuiChildFlags_NavFlattened:ImGuiChildFlags_None);
@@ -1341,14 +1374,15 @@ void Overlay::Frame(unsigned width, unsigned height) {
 #ifdef __ANDROID__
                 if(i==1)continue;
 #endif
-                if(i==10&&(!diagnostics_enabled||state.menu_only))continue;
+                if(i==12&&(!diagnostics_enabled||state.menu_only))continue;
                 if(Theme::NavItem(pages[i],state.page==i,ui_scale))state.page=i;
+                if(state.menu_only)state.nav.Entry(i,state.page==i);
             }
             ImGui::EndChild();
             ImGui::SameLine();
             ImGui::BeginChild(pages[state.page],{0,-footer},
-                ImGuiChildFlags_Borders|ImGuiChildFlags_AlwaysUseWindowPadding|
-                (state.menu_only?ImGuiChildFlags_NavFlattened:ImGuiChildFlags_None));
+                ImGuiChildFlags_Borders|ImGuiChildFlags_AlwaysUseWindowPadding);
+            if(state.menu_only)state.nav.Content();
             // Only the selected page is built; each keeps its own scroll position.
             const auto begin_page=[&](const char* name) {
                 if(std::strcmp(pages[state.page],name)!=0)return false;
@@ -1509,6 +1543,51 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 if(ImGui::Button("Custom textures shortcut..."))PlayerSettings::textures_shortcut.store(true);
 #endif
                 help_text(state.settings.stick_click_controls?"Click the left stick during gameplay to hide or show the minimap. Game touchscreen input is disabled.":"Hold ZR and press SELECT during gameplay to hide or show the minimap. Game touchscreen input is disabled.");
+                end_page();
+            }
+            if(begin_page("Dekui Controls")) {
+                const auto row=[](const char* key,const char* action) {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextColored(Theme::Color(255,233,184),"%s",key);
+                    ImGui::TableNextColumn();
+                    ImGui::TextWrapped("%s",action);
+                };
+                const auto table=[&](const char* title,const auto& rows) {
+                    ImGui::SeparatorText(title);
+                    if(ImGui::BeginTable(title,2,ImGuiTableFlags_RowBg)) {
+                        ImGui::TableSetupColumn("key",ImGuiTableColumnFlags_WidthFixed,190.f*ui_scale);
+                        ImGui::TableSetupColumn("action",ImGuiTableColumnFlags_WidthStretch);
+                        for(const auto& [key,action]:rows)row(key,action);
+                        ImGui::EndTable();
+                    }
+                };
+                using Row=std::pair<const char*,const char*>;
+                table("In the game",std::array<Row,7>{{
+                    {"F1","Open or close the settings"},
+                    {"F10","Mute / unmute"},
+                    {"F11","Toggle fullscreen (default key)"},
+                    {"Esc (tap)","Leave fullscreen"},
+                    {"Esc (hold)","Back to the main menu"},
+                    {"Select + Start (hold)","Back to the main menu (controller)"},
+                    {"Shift + Esc (hold)","Close Dekui"}}});
+                table("Menus with a controller",std::array<Row,4>{{
+                    {"D-pad / stick","Move"},
+                    {"A","Select; on a tab: go to its options"},
+                    {"B","Back; on the tab list: close the settings"},
+                    {"LB / RB","Previous / next tab"}}});
+                help_text("Unsaved progress is lost when you leave the game. These keys cannot be changed here.");
+                end_page();
+            }
+            if(begin_page("Info")) {
+                ImGui::TextColored(Theme::Color(255,233,184),"Terminai by LooksLikeRegal");
+                ImGui::TextWrapped("All of this happened out of boredom and curiosity.");
+                ImGui::SeparatorText("Where it comes from");
+                ImGui::BulletText("Citra, the Nintendo 3DS emulator, lives on as Azahar.");
+                ImGui::BulletText("DekUI by Thomas Gacquin turns Azahar into a one-screen Majora's Mask 3D.");
+                ImGui::BulletText("Project Restoration brings back features of the original game.");
+                ImGui::BulletText("Terminai is LooksLikeRegal's own version of DekUI.");
+                help_text("Free software under the GPL. Licenses and credits are on the About tab. Not affiliated with Nintendo.");
                 end_page();
             }
             if(begin_page("About")) {
@@ -3253,15 +3332,31 @@ const ImDrawData* Overlay::DrawMenu(unsigned width, unsigned height) {
 bool Overlay::MenuGamepad(MenuKey key, bool down) {
     auto& state = *impl;
     ImGui::SetCurrentContext(state.context);
-    const ImGuiContext& g = *state.context;
-    const bool inside = g.OpenPopupStack.Size > 0 || g.ActiveId != 0;
+    auto& nav = state.nav;
+    const bool inside = MenuNav::Busy();
     if (key == MenuKey::Cancel && down) {
-        if (!inside) return false;
+        // B closes the settings only from the left side; from the right it steps back.
+        if (!inside && !nav.InNested()) {
+            if (!nav.InContent() && !nav.OnContentFrame()) return false;
+            nav.focus_list = true;
+            state.menu_events |= MenuBack;
+            return true;
+        }
         state.menu_events |= MenuBack;
     }
+    if ((key == MenuKey::Accept || key == MenuKey::Right) && down && !inside) {
+        if (const int page = nav.PageAtCursor(); page >= 0) {
+            state.page = page;
+            nav.enter_content = true;
+            state.menu_events |= MenuSelected;
+            return true;
+        }
+    }
     if (key == MenuKey::Previous || key == MenuKey::Next) {
-        constexpr int pages = 10; // Diagnostics is not offered without a game.
+        constexpr int pages = 12; // Diagnostics is not offered without a game.
         if (down && !inside) {
+            if (nav.InContent() || nav.InNested()) nav.enter_content = true;
+            else nav.focus_list = true;
             state.page = (state.page + (key == MenuKey::Next ? 1 : pages - 1)) % pages;
             state.menu_events |= MenuMoved;
         }

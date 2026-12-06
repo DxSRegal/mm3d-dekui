@@ -217,6 +217,8 @@ private:
     void UpdateSaveStates();
 
     bool close_already_confirmed = false;
+    // The game ends but the window stays as it is (fullscreen stays fullscreen).
+    bool keep_window_mode = false;
 
     /**
      * If the emulation is running,
@@ -410,7 +412,7 @@ private:
 #ifdef ENABLE_MM3D_PRESENTATION
     std::unique_ptr<MM3D::Pad> game_pad;
     std::chrono::steady_clock::time_point hold_since{};
-    bool holding{false}, holding_escape{false};
+    bool holding{false}, holding_escape{false}, holding_quit{false};
 #endif
     // The title id of the game currently running
     u64 game_title_id;

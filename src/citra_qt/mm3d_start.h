@@ -8,6 +8,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFontDatabase>
 #include <QKeyEvent>
 #include <QMediaPlayer>
@@ -47,6 +48,7 @@ public:
         setAttribute(Qt::WA_OpaquePaintEvent);
         LoadLanguage();
         LoadDiscordPreferences();
+        LoadVersion();
         LoadFont();
         LoadLogo();
         LoadVideo();
@@ -109,7 +111,7 @@ protected:
         painter.setFont(font);
         painter.setPen(QColor(0x8f, 0x9a, 0xc8));
         painter.drawText(QRectF(0, 0, width() - 40 * s, height() - 24 * s),
-                         Qt::AlignRight | Qt::AlignBottom, QStringLiteral("Dekui 1.1.0"));
+                         Qt::AlignRight | Qt::AlignBottom, version);
         if (leaving && fade_length > 0) {
             const double progress = std::min(1.0, double(fade.elapsed()) / fade_length);
             painter.fillRect(rect(), QColor(0, 0, 0, int(255 * progress)));
@@ -208,6 +210,19 @@ private:
     static QString FirstFile(const char* folder, const QStringList& patterns) {
         const auto files = ThemeFolder(folder).entryInfoList(patterns, QDir::Files, QDir::Name);
         return files.isEmpty() ? QString{} : files.front().absoluteFilePath();
+    }
+
+    // The first line of theme\version.txt replaces the name in the bottom right corner.
+    void LoadVersion() {
+        version = QStringLiteral("Terminai 1.0");
+        QFile file(QCoreApplication::applicationDirPath() + QStringLiteral("/theme/version.txt"));
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+            return;
+        auto line = QString::fromUtf8(file.readLine(256));
+        line.remove(QChar(0xfeff));
+        line = line.trimmed();
+        if (!line.isEmpty())
+            version = line.left(80);
     }
 
     void LoadFont() {
@@ -576,6 +591,7 @@ private:
     QMediaPlayer* player{};
     QElapsedTimer since_frame;
     QString family;
+    QString version;
     QElapsedTimer fade;
     int selected{0}, pressed{-1}, discord{-1}, hovered{-1}, fade_length{0};
     unsigned pad_held{~0u};

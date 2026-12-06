@@ -16,6 +16,10 @@ target_sources(mm3d_overlay PRIVATE link_pose_capture.cpp link_pose_capture.h ef
 target_sources(mm3d_overlay PRIVATE profiles.cpp profiles.h classic_saving.cpp classic_saving.h)
 target_sources(mm3d_overlay PRIVATE translation.cpp translation.h)
 target_link_libraries(mm3d_overlay PUBLIC mm3d_imgui PRIVATE citra_common Qt6::Core nihstro-headers)
+if (NOT ANDROID)
+    # Only the desktop hold bar reads the player's animation.
+    target_link_libraries(mm3d_overlay PRIVATE Qt6::Gui)
+endif()
 
 if (ANDROID)
     # Desktop test executables and window fixtures do not belong in the APK.

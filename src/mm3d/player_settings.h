@@ -22,4 +22,6 @@ inline std::atomic<bool> controls{false}, fullscreen{false}, quit{false}, about{
 inline std::atomic<bool> mute_toggle{false}, escape_down{false}, escape_pressed{false};
 inline std::atomic<int> mute_notice{0}; // 1 muted, 2 unmuted.
 inline std::atomic<float> exit_hold{0.f}; // Progress of the hold, 0..1.
+inline std::atomic<bool> exit_quits{false}; // The running hold closes Dekui (Shift + Esc).
+inline std::atomic<bool> quit_down{false};  // Shift + Esc is held.
 }

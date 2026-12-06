@@ -8,7 +8,7 @@ Project Restoration and the required HUD layouts are included. Optional custom t
 
 ## Windows
 
-1. Extract `Dekui-1.1.0-Windows-x64.zip` into a writable location and open the `dekui` folder.
+1. Extract `Terminai-1.1.0-Windows-x64.zip` into a writable location and open the `Terminai` folder.
 2. Keep `Terminai.exe`, its DLLs, and the `plugins`, `tools`, `resources`, and `runtime` folders together.
 3. Put your game beside `Terminai.exe`, then open it.
 
@@ -16,7 +16,7 @@ Windows 10/11 x64 and a Vulkan-capable graphics driver are required. Python is b
 
 ## Linux
 
-1. Extract `Dekui-1.1.0-Linux-x86_64.tar.gz` and open the `dekui` folder. If downloading a build artifact from Actions, extract its outer ZIP first.
+1. Extract `Terminai-1.1.0-Linux-x86_64.tar.gz` and open the `dekui` folder. If downloading a build artifact from Actions, extract its outer ZIP first.
 2. Put the extracted folder somewhere writable under your home directory. Keep `Dekui.AppImage`, `tools`, and `resources` together.
 3. Put your game beside `Dekui.AppImage` and make the AppImage executable if needed.
 4. Launch `Dekui.AppImage`.
@@ -31,7 +31,7 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./Dekui.AppImage
 
 ## macOS (Apple Silicon)
 
-1. Extract `Dekui-1.1.0-macOS-arm64.zip`. If downloading a build artifact from Actions, extract its outer ZIP first.
+1. Extract `Terminai-1.1.0-macOS-arm64.zip`. If downloading a build artifact from Actions, extract its outer ZIP first.
 2. Move the entire `dekui` folder with Finder to a writable location, such as Documents. Keep `Dekui.app`, `tools`, and `resources` together; do not move only the app.
 3. Put your game beside `Dekui.app`, then open it.
 4. If macOS blocks the app because the developer cannot be verified, open **System Settings → Privacy & Security → Open Anyway**, then confirm **Open**.
@@ -85,11 +85,11 @@ Translation support is off by default and has been tested with the Portuguese pa
 
 ### Custom textures
 
-For an optional texture pack, use **Graphics → Open texture folder**, install a compatible pack, enable **Use custom textures**, and restart Dekui.
+For an optional texture pack, use **Graphics → Open texture folder**, install a compatible pack, enable **Use custom textures**, and restart Terminai.
 
 ## Updates and saves
 
-1. Close Dekui and back up your entire `user` folder.
+1. Close Terminai and back up your entire `user` folder.
 2. Extract the complete new release into a separate writable folder.
 3. Copy your existing `user` folder and game file beside the new application.
 4. Launch the new version.

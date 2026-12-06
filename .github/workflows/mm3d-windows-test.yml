@@ -1,4 +1,4 @@
-name: Dekui Windows
+name: Terminai Windows
 on:
   push:
     branches: [main, develop]
@@ -73,7 +73,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: Dekui-Windows-Diagnostics-${{ github.sha }}
+          name: Terminai-Windows-Diagnostics-${{ github.sha }}
           path: |
             windows-build.log
             build-windows/CMakeFiles/CMakeConfigureLog.yaml
@@ -82,14 +82,14 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
-          name: Dekui-${{ steps.release.outputs.version }}-Windows-x64-${{ github.sha }}
-          path: artifacts/Dekui-${{ steps.release.outputs.version }}-Windows-x64.zip
+          name: Terminai-${{ steps.release.outputs.version }}-Windows-x64-${{ github.sha }}
+          path: artifacts/Terminai-${{ steps.release.outputs.version }}-Windows-x64.zip
           if-no-files-found: error
       - name: Archive matching source
         timeout-minutes: 15
-        run: python tools/mm3d/package_source.py artifacts/Dekui-${{ steps.release.outputs.version }}-Source.tar.gz
+        run: python tools/mm3d/package_source.py artifacts/Terminai-${{ steps.release.outputs.version }}-Source.tar.gz
       - uses: actions/upload-artifact@v7
         with:
-          name: Dekui-${{ steps.release.outputs.version }}-Source-${{ github.sha }}
-          path: artifacts/Dekui-${{ steps.release.outputs.version }}-Source.tar.gz
+          name: Terminai-${{ steps.release.outputs.version }}-Source-${{ github.sha }}
+          path: artifacts/Terminai-${{ steps.release.outputs.version }}-Source.tar.gz
           if-no-files-found: error

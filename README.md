@@ -96,7 +96,7 @@ A custom fork of Azahar is used as the backing engine.
 
 ### Updating
 
-1. Close DekUI and back up your entire `user` folder.
+1. Close Terminai and back up your entire `user` folder.
 2. Extract the complete new release into a separate writable folder.
 3. Copy your existing `user` folder and game file beside the new application.
 4. Launch the new version.
@@ -115,10 +115,10 @@ Please try launching without Recomp Launcher. It seems to be obscuring what the 
 
 Try this:
 
-1. Close DekUI and open Terminal.
+1. Close Terminai and open Terminal.
 2. Type xattr -dr com.apple.quarantine , including the trailing space.
 3. Drag Dekui.app into Terminal, then press Return.
-4. Reopen DekUI.
+4. Reopen Terminai.
 
 Dragging it into the terminal will give the full path of it. It should work from there on out.
 

@@ -51,7 +51,7 @@ bool ConfigureCheats::ConfirmClose() {
 DekuiCheatsDialog::DekuiCheatsDialog(Cheats::CheatEngine& cheat_engine, u64 title_id,
                                    QWidget* parent)
     : QDialog(parent) {
-    setWindowTitle(tr("Dekui cheats"));
+    setWindowTitle(tr("Terminai cheats"));
     auto* layout = new QVBoxLayout(this);
     cheats = new ConfigureCheats(cheat_engine, title_id, this);
     layout->addWidget(cheats);

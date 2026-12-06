@@ -110,7 +110,7 @@ QString SettingsBackupPath(const QString& directory,const QString& kind) {
         "-"+kind+"-"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
 }
 // The player settings pages, in the order they are listed.
-constexpr const char* pages[]={"General","Audio","Graphics","Controls","Dekui Controls",
+constexpr const char* pages[]={"General","Audio","Graphics","Controls","Terminai Controls",
     "Save States","HUD","Difficulty","Restoration","QOL","Cheats","Mods","Info","Diagnostics"};
 [[maybe_unused]] constexpr int SaveStatesPage=5;
 constexpr int ModsPage=11, DiagnosticsPage=13;
@@ -837,7 +837,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
         const bool themed=PlayerOverlay();
         if(themed) {
             ImGui::PushStyleColor(ImGuiCol_WindowBg,ImVec4(0,0,0,0));
-            ImGui::Begin("Dekui settings",nullptr,ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoScrollbar|
+            ImGui::Begin("Terminai settings",nullptr,ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoScrollbar|
                 ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoCollapse);
             Theme::Backdrop(ImGui::GetWindowDrawList(),ImGui::GetWindowPos(),ImGui::GetWindowSize(),ui_scale);
             Theme::Title("Settings",state.fonts.title,ui_scale);
@@ -1311,7 +1311,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
         };
         const auto cheats_controls=[&] {
 #ifndef __ANDROID__
-            ImGui::TextWrapped("NOTE: Some cheats may not work with DekUI");
+            ImGui::TextWrapped("NOTE: Some cheats may not work with Terminai");
             if(ImGui::Button("Open Azahar cheats"))PlayerSettings::open_cheats.store(true);
             ImGui::Separator();
 #endif
@@ -1542,7 +1542,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
                     ImGui::Text("Slot %d",slot);
                     ImGui::PopFont();
                     ImGui::TextColored(Theme::Color(143,154,200),"%s%s",when.c_str(),
-                        !state.menu_only&&time&&!loadable?" (made by another DekUI version)":"");
+                        !state.menu_only&&time&&!loadable?" (made by another Terminai version)":"");
                     if(Theme::HexButton("Save",{110*ui_scale,36*ui_scale},true,ui_scale)){confirm_slot=slot;ask_save=true;}
                     ImGui::SameLine();
                     ImGui::BeginDisabled(!loadable);
@@ -1627,7 +1627,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 help_text(state.settings.stick_click_controls?"Click the left stick during gameplay to hide or show the minimap. Game touchscreen input is disabled.":"Hold ZR and press SELECT during gameplay to hide or show the minimap. Game touchscreen input is disabled.");
                 end_page();
             }
-            if(begin_page("Dekui Controls")) {
+            if(begin_page("Terminai Controls")) {
                 const auto row=[](const char* key,const char* action) {
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();

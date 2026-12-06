@@ -99,7 +99,7 @@ See [Installation and settings](INSTALL.md#settings) for optional stick-click co
 
 ### Updating
 
-1. Close DekUI and back up your entire `user` folder.
+1. Close Terminai and back up your entire `user` folder.
 2. Extract the complete new release into a separate writable folder.
 3. Copy your existing `user` folder and game file beside the new application.
 4. Launch the new version.

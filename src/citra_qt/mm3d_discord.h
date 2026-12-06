@@ -74,7 +74,7 @@ public:
         presence.details = details.c_str();
         presence.state = state.empty() ? nullptr : state.c_str();
         presence.largeImageKey = "logo";
-        presence.largeImageText = "Dekui";
+        presence.largeImageText = "Terminai";
         presence.startTimestamp = started;
         Discord_UpdatePresence(&presence);
     }

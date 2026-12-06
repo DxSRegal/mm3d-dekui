@@ -8,7 +8,7 @@ Project Restoration and the required HUD layouts are included. Optional custom t
 
 ## Windows
 
-1. Extract `Dekui-1.0.0-beta.2-Windows-x64.zip` into a writable location and open the `dekui` folder.
+1. Extract `Terminai-1.1.0-Windows-x64.zip` into a writable location and open the `Terminai` folder.
 2. Keep `Terminai.exe`, its DLLs, and the `plugins`, `tools`, `resources`, and `runtime` folders together.
 3. Put your game beside `Terminai.exe`, then open it.
 
@@ -54,7 +54,7 @@ Fullscreen defaults to **F11** on Windows/Linux and **Control–Command–F** on
 
 Hold **ZR** and press **SELECT** during gameplay to hide or show the minimap. The full map remains available from the inventory Map tab.
 
-For an optional texture pack, use **Graphics → Open texture folder**, install a compatible pack, enable **Use custom textures**, and restart Dekui.
+For an optional texture pack, use **Graphics → Open texture folder**, install a compatible pack, enable **Use custom textures**, and restart Terminai.
 
 ## Updates and saves
 

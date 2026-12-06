@@ -45,27 +45,27 @@ class WindowsPackageTest(unittest.TestCase):
                 names = set(archive.namelist())
                 archive.extractall(root/'unpacked')
                 import subprocess, sys
-                subprocess.run([sys.executable,'-E','-s',str(root/'unpacked/dekui/tools/mm3d/package_setup_check.py')], check=True, capture_output=True)
-                self.assertEqual(archive.read('dekui/resources/mm3d/defaults/presentation.json'), presentation)
-                self.assertIn('dekui/Terminai.exe', names)
+                subprocess.run([sys.executable,'-E','-s',str(root/'unpacked/Terminai/tools/mm3d/package_setup_check.py')], check=True, capture_output=True)
+                self.assertEqual(archive.read('Terminai/resources/mm3d/defaults/presentation.json'), presentation)
+                self.assertIn('Terminai/Terminai.exe', names)
                 for folder in package_windows.PLAYER_FOLDERS:
-                    self.assertIn(f'dekui/{folder}/README.txt', names)
-                self.assertEqual(archive.read('dekui/README.md'),
+                    self.assertIn(f'Terminai/{folder}/README.txt', names)
+                self.assertEqual(archive.read('Terminai/README.md'),
                                  (repo / 'resources/mm3d/release-docs/README.md').read_bytes())
-                self.assertNotIn('dekui/INSTALL.txt', names)
-                self.assertNotIn('dekui/SOURCE.md', names)
+                self.assertNotIn('Terminai/INSTALL.txt', names)
+                self.assertNotIn('Terminai/SOURCE.md', names)
                 for name in ('CHANGELOG.md', 'CREDITS.md', 'KNOWN_ISSUES.md', 'INSTALL.md'):
-                    self.assertEqual(archive.read('dekui/' + name), (repo / 'resources/mm3d/release-docs' / name).read_bytes())
-                self.assertNotIn('dekui/README.txt', names)
-                self.assertIn('dekui/runtime/python/python.exe', names)
-                self.assertIn('dekui/runtime/python/LICENSE.txt', names)
-                self.assertEqual(archive.read('dekui/runtime/python/python313._pth'),
+                    self.assertEqual(archive.read('Terminai/' + name), (repo / 'resources/mm3d/release-docs' / name).read_bytes())
+                self.assertNotIn('Terminai/README.txt', names)
+                self.assertIn('Terminai/runtime/python/python.exe', names)
+                self.assertIn('Terminai/runtime/python/LICENSE.txt', names)
+                self.assertEqual(archive.read('Terminai/runtime/python/python313._pth'),
                                  b'python313.zip\n.\n../../tools/mm3d\n')
-                self.assertNotIn('dekui/SHA256SUMS', names)
-                self.assertIn('dekui/plugins/platforms/qwindows.dll', names)
-                self.assertIn('dekui/tools/mm3d/graphical_setup.py', names)
+                self.assertNotIn('Terminai/SHA256SUMS', names)
+                self.assertIn('Terminai/plugins/platforms/qwindows.dll', names)
+                self.assertIn('Terminai/tools/mm3d/graphical_setup.py', names)
                 for name in ('code.bps', 'exheader.bin', 'LICENSE.md', 'NOTICE.txt', 'SOURCE.tar.gz'):
-                    self.assertIn('dekui/resources/mm3d/project-restoration/' + name, names)
+                    self.assertIn('Terminai/resources/mm3d/project-restoration/' + name, names)
                 self.assertFalse(any('/user/' in n or '/game/' in n or '/restoration/' in n or n.endswith('debug.exe') for n in names))
 
     def test_rejects_missing_runtime(self):

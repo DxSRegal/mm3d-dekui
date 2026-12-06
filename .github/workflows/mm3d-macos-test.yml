@@ -1,4 +1,4 @@
-name: Dekui macOS (Apple Silicon)
+name: Terminai macOS (Apple Silicon)
 on:
   push:
     branches: [main, develop]
@@ -57,7 +57,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: Dekui-macOS-Diagnostics-${{ github.sha }}
+          name: Terminai-macOS-Diagnostics-${{ github.sha }}
           path: |
             macos-build.log
             build-macos/CMakeFiles/CMakeConfigureLog.yaml
@@ -65,14 +65,14 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
-          name: Dekui-${{ steps.release.outputs.version }}-macOS-arm64-${{ github.sha }}
-          path: artifacts/Dekui-${{ steps.release.outputs.version }}-macOS-arm64.zip
+          name: Terminai-${{ steps.release.outputs.version }}-macOS-arm64-${{ github.sha }}
+          path: artifacts/Terminai-${{ steps.release.outputs.version }}-macOS-arm64.zip
           if-no-files-found: error
       - name: Archive matching source
         timeout-minutes: 15
-        run: python3 tools/mm3d/package_source.py artifacts/Dekui-${{ steps.release.outputs.version }}-macOS-Source.tar.gz
+        run: python3 tools/mm3d/package_source.py artifacts/Terminai-${{ steps.release.outputs.version }}-macOS-Source.tar.gz
       - uses: actions/upload-artifact@v7
         with:
-          name: Dekui-${{ steps.release.outputs.version }}-macOS-Source-${{ github.sha }}
-          path: artifacts/Dekui-${{ steps.release.outputs.version }}-macOS-Source.tar.gz
+          name: Terminai-${{ steps.release.outputs.version }}-macOS-Source-${{ github.sha }}
+          path: artifacts/Terminai-${{ steps.release.outputs.version }}-macOS-Source.tar.gz
           if-no-files-found: error

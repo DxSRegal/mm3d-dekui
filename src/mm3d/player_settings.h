@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include <atomic>
+#include <mutex>
+#include <string>
 namespace MM3D::PlayerSettings {
 // Render thread requests; the frontend applies/saves through its settings API.
 inline std::atomic<int> resolution{4}, volume{100}, vsync{1}, cache{1};
@@ -21,8 +23,13 @@ inline std::atomic<bool> startup_hint_requested{false};
 inline std::atomic<int> game_language{1}, set_game_language{-1};
 inline std::atomic<int> game_language_status{0}; // 0 idle, 1 pending, 2 saved, 3 failed
 inline constexpr bool SupportedLanguage(int value){return value>=1&&value<=5;}
-inline std::atomic<bool> fullscreen_shortcut{false}, textures_shortcut{false};
-inline std::atomic<bool> controls{false}, fullscreen{false}, quit{false}, about{false};
+inline std::atomic<bool> fullscreen_shortcut{false}, textures_shortcut{false}, pause_shortcut{false};
+// The keys the frontend currently uses, shown in the key list of the settings.
+inline std::mutex shortcut_text_mutex;
+inline std::string pause_key_text{"F3"}, fullscreen_key_text{"F11"};
+inline std::string ShortcutText(const std::string& from){std::lock_guard lock(shortcut_text_mutex);return from;}
+inline void SetShortcutText(std::string& to,const std::string& text){std::lock_guard lock(shortcut_text_mutex);to=text;}
+inline std::atomic<bool> controls{false}, fullscreen{false}, quit{false}, about{false}, pause_toggle{false};
 // F10 and holding Escape: the frontend acts, the overlay shows what is happening.
 inline std::atomic<bool> mute_toggle{false}, escape_down{false}, escape_pressed{false};
 inline std::atomic<int> mute_notice{0}; // 1 muted, 2 unmuted.

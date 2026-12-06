@@ -41,6 +41,9 @@ inline float DefaultMinimapOpacity(const Options& o){return o.layout_version==1|
 inline void ResetPlayer(Options& o){const bool prompts=o.hide_menu_prompts;o=FreshDefaults();o.hide_menu_prompts=prompts;}
 inline std::atomic<float> opacity{1.f},banner_darkness{0.f};
 inline std::atomic<int> banner_y{0};
+// Lower edge of the hearts and magic meter in top-screen units (240 high), 0 while unknown.
+// The area name sits below it.
+inline std::atomic<float> upper_left_bottom{0.f};
 inline int BannerY(){return std::clamp(banner_y.load(),-240,240);}
 inline float Unit(float v,float fallback){return std::isfinite(v)?std::clamp(v,0.f,1.f):fallback;}
 inline float Opacity(){return Unit(opacity.load(),1.f);}

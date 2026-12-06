@@ -1076,6 +1076,15 @@ void GMainWindow::InitializeSaveStateMenuActions() {
 void GMainWindow::InitializeHotkeys() {
     hotkey_registry.LoadHotkeys();
 #ifdef ENABLE_MM3D_GAME_FOLDER
+    {
+        // An old default of plain Space would pause the game on a gameplay key.
+        const QString group = QStringLiteral("Main Window"), action = QStringLiteral("Continue/Pause Emulation");
+        if (hotkey_registry.GetKeySequence(group, action) == QKeySequence(Qt::Key_Space)) {
+            hotkey_registry.SetKeySequence(group, action, QKeySequence(Qt::Key_F3));
+            hotkey_registry.SaveHotkeys();
+        }
+    }
+    UpdateShortcutTexts();
     return; // F1 and fullscreen are handled by the presentation event filter.
 #endif
     hotkey_registry.buttonMonitor.start(16);
@@ -1365,12 +1374,19 @@ bool GApplicationEventFilter::eventFilter(QObject* object, QEvent* event) {
         auto* window = widget ? widget->window() : nullptr;
         if (qobject_cast<GMainWindow*>(window) || qobject_cast<GRenderWindow*>(window)) {
             for (const auto& shortcut : UISettings::values.shortcuts) {
-                if (shortcut.group != QStringLiteral("Main Window") ||
-                    shortcut.name != QStringLiteral("Fullscreen")) continue;
+                const bool is_fullscreen = shortcut.name == QStringLiteral("Fullscreen");
+                const bool is_pause = shortcut.name == QStringLiteral("Continue/Pause Emulation");
+                if (shortcut.group != QStringLiteral("Main Window") || !(is_fullscreen || is_pause)) continue;
                 const auto sequence=QKeySequence::fromString(shortcut.shortcut.keyseq,QKeySequence::NativeText);
                 if (sequence.count()==1 && sequence[0]==key->keyCombination()) {
-                    if(event->type()==QEvent::KeyPress && !key->isAutoRepeat())
-                        MM3D::PlayerSettings::fullscreen.store(true);
+                    if(event->type()==QEvent::KeyPress && !key->isAutoRepeat()) {
+                        if (is_pause) {
+                            if (!MM3D::menu_without_game.load())
+                                MM3D::PlayerSettings::pause_toggle.store(true);
+                        } else {
+                            MM3D::PlayerSettings::fullscreen.store(true);
+                        }
+                    }
                     event->accept();return true;
                 }
             }
@@ -1581,12 +1597,16 @@ void GMainWindow::ConnectWidgetEvents() {
             render_window->setFocus();
         }
         const bool texture_binding=textures_shortcut.exchange(false);
-        if(fullscreen_shortcut.exchange(false)||texture_binding) {
-            const QString group=QStringLiteral("Main Window"), action=texture_binding?QStringLiteral("Toggle Custom Textures"):QStringLiteral("Fullscreen");
-            const QKeySequence default_sequence=texture_binding?QKeySequence{}:DefaultFullscreenShortcut();
-            QDialog dialog(this);dialog.setWindowTitle(texture_binding?tr("Custom textures shortcut"):tr("Fullscreen shortcut"));
+        const bool pause_binding=pause_shortcut.exchange(false);
+        if(fullscreen_shortcut.exchange(false)||texture_binding||pause_binding) {
+            // Textures and pause may be left without a key; fullscreen always keeps one.
+            const bool optional=texture_binding||pause_binding;
+            const QString group=QStringLiteral("Main Window");
+            const QString action=pause_binding?QStringLiteral("Continue/Pause Emulation"):texture_binding?QStringLiteral("Toggle Custom Textures"):QStringLiteral("Fullscreen");
+            const QKeySequence default_sequence=pause_binding?QKeySequence(Qt::Key_F3):texture_binding?QKeySequence{}:DefaultFullscreenShortcut();
+            QDialog dialog(this);dialog.setWindowTitle(pause_binding?tr("Pause shortcut"):texture_binding?tr("Custom textures shortcut"):tr("Fullscreen shortcut"));
             auto* layout=new QVBoxLayout(&dialog);
-            layout->addWidget(new QLabel(texture_binding?tr("Choose a shortcut to toggle custom textures. Leave empty for no shortcut."):tr("Press a key or key combination to toggle fullscreen."),&dialog));
+            layout->addWidget(new QLabel(pause_binding?tr("Press a key to pause and continue the game, for example F3. Leave empty for no key."):texture_binding?tr("Choose a shortcut to toggle custom textures. Leave empty for no shortcut."):tr("Press a key or key combination to toggle fullscreen."),&dialog));
             auto* edit=new QKeySequenceEdit(hotkey_registry.GetKeySequence(group,action),&dialog);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
             edit->setMaximumSequenceLength(1);
@@ -1594,7 +1614,7 @@ void GMainWindow::ConnectWidgetEvents() {
             layout->addWidget(edit);
             auto* message=new QLabel(&dialog);message->setWordWrap(true);layout->addWidget(message);
             auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel|QDialogButtonBox::RestoreDefaults,&dialog);
-            buttons->button(QDialogButtonBox::RestoreDefaults)->setText(texture_binding?tr("Clear shortcut"):tr("Reset to %1").arg(default_sequence.toString(QKeySequence::NativeText)));
+            buttons->button(QDialogButtonBox::RestoreDefaults)->setText(default_sequence.isEmpty()?tr("Clear shortcut"):tr("Reset to %1").arg(default_sequence.toString(QKeySequence::NativeText)));
             layout->addWidget(buttons);
             connect(buttons->button(QDialogButtonBox::RestoreDefaults),&QPushButton::clicked,&dialog,[edit,default_sequence] {
                 edit->setKeySequence(default_sequence);
@@ -1602,9 +1622,9 @@ void GMainWindow::ConnectWidgetEvents() {
             connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
             connect(buttons,&QDialogButtonBox::accepted,&dialog,[&,edit,message] {
                 const auto sequence=edit->keySequence();
-                if(texture_binding&&sequence.isEmpty()) {
+                if(optional&&sequence.isEmpty()) {
                     hotkey_registry.SetKeySequence(group,action,{});
-                    hotkey_registry.SaveHotkeys();config->Save();dialog.accept();return;
+                    hotkey_registry.SaveHotkeys();config->Save();UpdateShortcutTexts();dialog.accept();return;
                 }
                 if(sequence.count()!=1) {message->setText(tr("Choose one key or key combination."));return;}
                 const auto key=sequence[0].key();
@@ -1632,10 +1652,11 @@ void GMainWindow::ConnectWidgetEvents() {
                 }
                 if(gameplay_key && sequence[0].keyboardModifiers()==Qt::NoModifier) {message->setText(tr("That key is assigned to a game control. Choose another key."));return;}
                 hotkey_registry.SetKeySequence(group,action,sequence);
-                hotkey_registry.SaveHotkeys();config->Save();dialog.accept();
+                hotkey_registry.SaveHotkeys();config->Save();UpdateShortcutTexts();dialog.accept();
             });
             edit->setFocus();dialog.exec();render_window->setFocus();
         }
+        if(pause_toggle.exchange(false))OnPauseContinueGame();
         if(fullscreen.exchange(false)) {
             ui->action_Fullscreen->setChecked(!ui->action_Fullscreen->isChecked());
 #ifdef ENABLE_MM3D_GAME_FOLDER
@@ -3250,6 +3271,17 @@ void GMainWindow::OnRestartGame() {
     }
     // Make a copy since BootGame edits game_path
     BootGame(QString(game_path));
+}
+
+void GMainWindow::UpdateShortcutTexts() {
+    const QString group = QStringLiteral("Main Window");
+    const auto text = [&](const QString& action) {
+        return hotkey_registry.GetKeySequence(group, action).toString(QKeySequence::NativeText).toStdString();
+    };
+    MM3D::PlayerSettings::SetShortcutText(MM3D::PlayerSettings::pause_key_text,
+                                          text(QStringLiteral("Continue/Pause Emulation")));
+    MM3D::PlayerSettings::SetShortcutText(MM3D::PlayerSettings::fullscreen_key_text,
+                                          text(QStringLiteral("Fullscreen")));
 }
 
 void GMainWindow::OnPauseGame() {

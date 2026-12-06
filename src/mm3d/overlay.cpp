@@ -771,8 +771,9 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 ImFont* font=state.fonts.PlaceFor(wanted,text_size);
                 if(!font){font=ImGui::GetFont();text_size=wanted;}
                 const float x=std::round(float(width)*90.f/1920.f+float(-26.0*(1-ease(t/fade_in)))*h/1080.f);
-                // Below the hearts and the magic bar, above the game's own banner.
-                const float y=std::round(h*0.195f);
+                // Below the hearts and the magic meter, wherever the HUD settings have put them.
+                const float edge=HudAdjustments::upper_left_bottom.load();
+                const float y=std::round(std::clamp(edge>0?h*(edge+6.f)/240.f:h*0.195f,h*0.03f,h*0.7f));
                 const auto size=font->CalcTextSizeA(text_size,FLT_MAX,0,state.location_name.c_str());
                 const int a=int(255*visible);
                 // A faint shade keeps the name readable on bright scenes.
@@ -1674,6 +1675,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 if(ImGui::Button("Configure controller / keyboard"))PlayerSettings::controls.store(true);
                 controller_reset_control();
 #ifndef __ANDROID__
+                if(ImGui::Button("Pause shortcut..."))PlayerSettings::pause_shortcut.store(true);
                 if(ImGui::Button("Fullscreen shortcut..."))PlayerSettings::fullscreen_shortcut.store(true);
                 if(ImGui::Button("Custom textures shortcut..."))PlayerSettings::textures_shortcut.store(true);
 #endif
@@ -1698,10 +1700,13 @@ void Overlay::Frame(unsigned width, unsigned height) {
                     }
                 };
                 using Row=std::pair<const char*,const char*>;
-                table("In the game",std::array<Row,7>{{
+                const std::string pause_key=PlayerSettings::ShortcutText(PlayerSettings::pause_key_text);
+                const std::string fullscreen_key=PlayerSettings::ShortcutText(PlayerSettings::fullscreen_key_text);
+                table("In the game",std::array<Row,8>{{
                     {"F1","Open or close the settings"},
                     {"F10","Mute / unmute"},
-                    {"F11","Toggle fullscreen (default key)"},
+                    {pause_key.empty()?"(no key)":pause_key.c_str(),"Pause / continue the game"},
+                    {fullscreen_key.empty()?"(no key)":fullscreen_key.c_str(),"Toggle fullscreen"},
                     {"Esc (tap)","Leave fullscreen"},
                     {"Esc (hold)","Back to the main menu"},
                     {"Select + Start (hold)","Back to the main menu (controller)"},
@@ -1711,7 +1716,13 @@ void Overlay::Frame(unsigned width, unsigned height) {
                     {"A","Select; on a tab: go to its options"},
                     {"B","Back; on the tab list: close the settings"},
                     {"LB / RB","Previous / next tab"}}});
-                help_text("Unsaved progress is lost when you leave the game. These keys cannot be changed here.");
+                ImGui::SeparatorText("Change keys");
+                if(ImGui::Button("Pause key..."))PlayerSettings::pause_shortcut.store(true);
+                ImGui::SameLine();
+                if(ImGui::Button("Fullscreen key..."))PlayerSettings::fullscreen_shortcut.store(true);
+                ImGui::SameLine();
+                if(ImGui::Button("Custom textures key..."))PlayerSettings::textures_shortcut.store(true);
+                help_text("Pick a key, such as F3 to F9, or reset it to the default. The change is saved. F1, F10 and Esc are fixed. Unsaved progress is lost when you leave the game.");
                 end_page();
             }
             if(begin_page("Info")) {
@@ -1892,6 +1903,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
             text_controls();
             if(ImGui::Button("Configure controller / keyboard"))PlayerSettings::controls.store(true);
 #ifndef __ANDROID__
+                if(ImGui::Button("Pause shortcut..."))PlayerSettings::pause_shortcut.store(true);
                 if(ImGui::Button("Fullscreen shortcut..."))PlayerSettings::fullscreen_shortcut.store(true);
                 if(ImGui::Button("Custom textures shortcut..."))PlayerSettings::textures_shortcut.store(true);
 #endif

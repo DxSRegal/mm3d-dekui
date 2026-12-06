@@ -289,6 +289,8 @@ private slots:
     void OnToggleFilterBar();
     void OnDisplayTitleBars(bool);
     void InitializeHotkeys();
+    // Hands the keys now in use to the settings, which list them.
+    void UpdateShortcutTexts();
     void ToggleFullscreen();
     void ExitFullscreen();
     void ToggleSecondaryFullscreen();

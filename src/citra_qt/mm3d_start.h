@@ -23,6 +23,8 @@
 #ifdef ENABLE_DISCORD_RPC
 #include <discord_rpc.h>
 #endif
+#include "citra_qt/mm3d_pad.h"
+#include "citra_qt/mm3d_sounds.h"
 #include "common/file_util.h"
 #include "common/logging/log.h"
 #include "core/core.h"
@@ -34,7 +36,7 @@
 
 namespace MM3D {
 
-// The window shown before the game: looping video, logo, Start Game and Settings.
+// The window shown before the game: looping video, logo, Start Game, Settings and Quit.
 // Video, logo and font are the player's own files in the theme folder; all are optional.
 class StartScreen final : public QWidget {
 public:
@@ -55,6 +57,25 @@ public:
     ~StartScreen() override {
         menu.reset();
         StopDiscord();
+    }
+
+    // Plays the closing sound first. Returns true once the window may really close.
+    bool RequestQuit() {
+        if (quit_ready || (leaving && !quitting))
+            return true;
+        if (leaving)
+            return false;
+        menu.reset();
+        const int length = std::min(sounds.Play(MenuSounds::Close), 2500);
+        if (length <= 0)
+            return true;
+        quitting = true;
+        Leave(length);
+        QTimer::singleShot(length, this, [this] {
+            quit_ready = true;
+            window()->close();
+        });
+        return false;
     }
 
     // Called before the game starts: frees the menu, the video and the Discord connection.
@@ -79,8 +100,8 @@ protected:
             return;
         }
         PaintLogo(painter);
-        static constexpr const char* labels[] = {"Start Game", "Settings"};
-        for (int i = 0; i < 2; ++i)
+        static constexpr const char* labels[] = {"Start Game", "Settings", "Quit"};
+        for (int i = 0; i < Buttons; ++i)
             PaintButton(painter, ButtonRect(i), QString::fromLatin1(labels[i]), selected == i);
         const double s = Scale();
         QFont font(family);
@@ -89,6 +110,10 @@ protected:
         painter.setPen(QColor(0x8f, 0x9a, 0xc8));
         painter.drawText(QRectF(0, 0, width() - 40 * s, height() - 24 * s),
                          Qt::AlignRight | Qt::AlignBottom, QStringLiteral("Dekui 1.1.0"));
+        if (leaving && fade_length > 0) {
+            const double progress = std::min(1.0, double(fade.elapsed()) / fade_length);
+            painter.fillRect(rect(), QColor(0, 0, 0, int(255 * progress)));
+        }
     }
 
     void mouseMoveEvent(QMouseEvent* event) override {
@@ -97,9 +122,14 @@ protected:
             Pointer(p.x(), p.y());
             return;
         }
+        if (leaving)
+            return;
         const int over = ButtonAt(event->position());
-        if (over >= 0)
+        if (over >= 0 && over != hovered) {
             selected = over;
+            sounds.Play(MenuSounds::Move);
+        }
+        hovered = over;
         setCursor(over >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
         update();
     }
@@ -108,7 +138,7 @@ protected:
             Press(event, true);
             return;
         }
-        pressed = event->button() == Qt::LeftButton ? ButtonAt(event->position()) : -1;
+        pressed = !leaving && event->button() == Qt::LeftButton ? ButtonAt(event->position()) : -1;
     }
     void mouseDoubleClickEvent(QMouseEvent* event) override {
         mousePressEvent(event);
@@ -142,10 +172,10 @@ protected:
                 PlayerSettings::fullscreen.store(true);
             break;
         case Qt::Key_Up:
-            selected = 0;
+            Step(-1);
             break;
         case Qt::Key_Down:
-            selected = 1;
+            Step(1);
             break;
         case Qt::Key_Return:
         case Qt::Key_Enter:
@@ -154,8 +184,10 @@ protected:
                 Activate(selected);
             break;
         case Qt::Key_F1:
-            if (!event->isAutoRepeat())
+            if (!event->isAutoRepeat() && !leaving) {
+                sounds.Play(MenuSounds::Select);
                 OpenSettings();
+            }
             break;
         case Qt::Key_F11:
             if (!event->isAutoRepeat())
@@ -259,7 +291,7 @@ private:
         return QRectF(width() - (96 + 320) * s, top, 320 * s, 58 * s);
     }
     int ButtonAt(const QPointF& point) const {
-        for (int i = 0; i < 2; ++i)
+        for (int i = 0; i < Buttons; ++i)
             if (ButtonRect(i).contains(point))
                 return i;
         return -1;
@@ -361,19 +393,45 @@ private:
         Pointer(p.x(), p.y(), button, down);
     }
 
+    void Step(int direction) {
+        if (leaving)
+            return;
+        const int next = std::clamp(selected + direction, 0, Buttons - 1);
+        if (next != selected)
+            sounds.Play(MenuSounds::Move);
+        selected = next;
+        update();
+    }
+    void Leave(int length) {
+        leaving = true;
+        fade_length = length;
+        fade.restart();
+        update();
+    }
     void Activate(int index) {
-        if (starting)
+        if (starting || leaving)
             return;
         if (index == 1) {
+            sounds.Play(MenuSounds::Select);
             OpenSettings();
             return;
         }
-        Shutdown();
+        if (index == 2) {
+            // The close event plays the sound, as for the window's own close button.
+            window()->close();
+            return;
+        }
+        const int length = std::min(sounds.Play(MenuSounds::Bell), 2500);
+        Leave(length);
         // Leave this event handler before the window is replaced by the game.
-        QTimer::singleShot(0, this, [callback = start] { callback(); });
+        QTimer::singleShot(length, this, [this] {
+            Shutdown();
+            const auto callback = start;
+            callback();
+        });
     }
     void OpenSettings() {
-        if (menu || starting)
+        if (menu || starting || leaving)
             return;
         setCursor(Qt::ArrowCursor);
         try {
@@ -383,11 +441,42 @@ private:
             return;
         }
         RenderMenu();
+        menu->TakeEvents();
     }
     void CloseSettings() {
         menu.reset();
         pressed = -1;
+        hovered = -1;
+        sounds.Play(MenuSounds::Back);
         update();
+    }
+    void PollPad() {
+        const unsigned raw = pad.Read();
+        const unsigned changed = raw ^ pad_held;
+        pad_held = raw;
+        if (!window()->isActiveWindow() || leaving)
+            return;
+        if (!menu) {
+            const unsigned down = changed & raw;
+            if (down & Pad::Up)
+                Step(-1);
+            if (down & Pad::Down)
+                Step(1);
+            if (down & Pad::Accept)
+                Activate(selected);
+            return;
+        }
+        static constexpr std::pair<unsigned, MenuKey> keys[] = {
+            {Pad::Up, MenuKey::Up},       {Pad::Down, MenuKey::Down},
+            {Pad::Left, MenuKey::Left},   {Pad::Right, MenuKey::Right},
+            {Pad::Accept, MenuKey::Accept}, {Pad::Cancel, MenuKey::Cancel},
+            {Pad::Previous, MenuKey::Previous}, {Pad::Next, MenuKey::Next}};
+        for (const auto& [bit, key] : keys) {
+            if ((changed & bit) && !menu->Gamepad(key, raw & bit)) {
+                CloseSettings();
+                return;
+            }
+        }
     }
     void RenderMenu() {
         const double ratio = devicePixelRatioF();
@@ -397,16 +486,30 @@ private:
         if (menu_image.size() != wanted)
             menu_image = QImage(wanted, QImage::Format_ARGB32_Premultiplied);
         menu_image.setDevicePixelRatio(ratio);
-        if (!menu->Render(reinterpret_cast<std::uint32_t*>(menu_image.bits()), wanted.width(),
-                          wanted.height()))
+        const bool open = menu->Render(reinterpret_cast<std::uint32_t*>(menu_image.bits()),
+                                       wanted.width(), wanted.height());
+        const unsigned events = menu->TakeEvents();
+        if (!open) {
             CloseSettings();
-        else
-            update();
+            return;
+        }
+        if (events & MenuBack)
+            sounds.Play(MenuSounds::Back);
+        else if (events & MenuSelected)
+            sounds.Play(MenuSounds::Select);
+        else if (events & MenuMoved)
+            sounds.Play(MenuSounds::Move);
+        update();
     }
 
     void Tick() {
         if (starting)
             return;
+        PollPad();
+        if (leaving) {
+            update();
+            return;
+        }
         ApplyLanguage();
         if (menu)
             RenderMenu();
@@ -462,15 +565,21 @@ private:
         discord = -1;
     }
 
+    static constexpr int Buttons = 3;
+
     Core::System& system;
     std::function<void()> start;
+    MenuSounds sounds;
+    Pad pad;
     std::unique_ptr<SettingsMenu> menu;
     QImage menu_image, frame, logo, glow, rim;
     QMediaPlayer* player{};
     QElapsedTimer since_frame;
     QString family;
-    int selected{0}, pressed{-1}, discord{-1};
-    bool starting{false};
+    QElapsedTimer fade;
+    int selected{0}, pressed{-1}, discord{-1}, hovered{-1}, fade_length{0};
+    unsigned pad_held{~0u};
+    bool starting{false}, leaving{false}, quitting{false}, quit_ready{false};
 };
 
 } // namespace MM3D

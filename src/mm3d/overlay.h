@@ -8,11 +8,14 @@
 namespace Vulkan { class Instance; }
 struct ImDrawData;
 namespace MM3D {
+enum class MenuKey;
 class Overlay {
 public:
     Overlay(); // Settings menu only, without a renderer; see SettingsMenu.
     const ImDrawData* DrawMenu(unsigned width, unsigned height);
     bool MenuClosed() const;
+    bool MenuGamepad(MenuKey key, bool down);
+    unsigned TakeMenuEvents();
     Overlay(const Vulkan::Instance& instance, vk::Format format, unsigned image_count,
             std::mutex* submit_mutex = nullptr);
     ~Overlay(); // caller must drain GPU and join the presentation thread first

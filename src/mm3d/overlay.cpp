@@ -7,6 +7,7 @@
 #include <mutex>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 #include <QCoreApplication>
 #include <QDir>
@@ -57,6 +58,7 @@
 #include "mm3d/settings_menu.h"
 #include "mm3d/soft_render.h"
 #include "mm3d/theme.h"
+#include <imgui_internal.h>
 #include "mm3d/bloom_sampling.h"
 #include "mm3d/fog.h"
 #include "mm3d/bottle_healing.h"
@@ -406,6 +408,10 @@ static void EditAtlasGrid(Profiles::Profile::AtlasGrid& grid, ImTextureID textur
 struct Overlay::Impl {
     const Vulkan::Instance* instance{}; // Null for the menu shown before a game runs.
     bool menu_only{}, menu_closed{};
+    unsigned menu_events{};
+    ImGuiID last_hovered{}, last_focused{};
+    int notice{};
+    double notice_until{};
     int page{};
     Theme::Fonts fonts;
     vk::RenderPass renderpass;
@@ -526,6 +532,8 @@ Overlay::Overlay() : impl(std::make_unique<Impl>(nullptr)) {
     auto& state = *impl;
     state.menu_only = true;
     CreateContext(state);
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_HasGamepad;
     LoadState(state);
     overlay_visible.store(true);
 }
@@ -693,6 +701,37 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 {pos.x+size.x+padding,pos.y+size.y+padding},IM_COL32(0,0,0,int(145*alpha)),5.f*scale);
             draw->AddText(ImGui::GetFont(),font_size,pos,IM_COL32(255,255,255,int(255*alpha)),label);
         } else state.startup_hint_start=-1;
+    }
+#endif
+#ifndef __ANDROID__
+    if(!state.menu_only) {
+        if(const int notice=PlayerSettings::mute_notice.exchange(0)) {
+            state.notice=notice;
+            state.notice_until=now+1.5;
+        }
+        const float scale=std::clamp(float(height)/720.f,.8f,3.f);
+        const float font_size=20.f*scale,margin=16.f*scale,padding=10.f*scale;
+        auto* draw=ImGui::GetForegroundDrawList();
+        if(now<state.notice_until) {
+            const char* label=state.notice==1?"Sound muted":"Sound on";
+            const auto size=ImGui::GetFont()->CalcTextSizeA(font_size,FLT_MAX,0,label);
+            const ImVec2 pos{float(width)-margin-padding-size.x,margin+padding};
+            draw->AddRectFilled({pos.x-padding,pos.y-padding},
+                {pos.x+size.x+padding,pos.y+size.y+padding},IM_COL32(0,0,0,170),5.f*scale);
+            draw->AddText(ImGui::GetFont(),font_size,pos,IM_COL32(255,255,255,255),label);
+        }
+        if(const float hold=PlayerSettings::exit_hold.load();hold>0) {
+            constexpr const char* label="Hold to return to the main menu - unsaved progress will be lost";
+            const auto size=ImGui::GetFont()->CalcTextSizeA(font_size,FLT_MAX,0,label);
+            const ImVec2 pos{(float(width)-size.x)/2,float(height)-margin-padding*2-size.y-8.f*scale};
+            draw->AddRectFilled({pos.x-padding,pos.y-padding},
+                {pos.x+size.x+padding,pos.y+size.y+padding+12.f*scale},IM_COL32(0,0,0,190),5.f*scale);
+            draw->AddText(ImGui::GetFont(),font_size,pos,IM_COL32(255,255,255,255),label);
+            const float top=pos.y+size.y+6.f*scale;
+            draw->AddRectFilled({pos.x,top},{pos.x+size.x,top+6.f*scale},IM_COL32(60,60,80,255));
+            draw->AddRectFilled({pos.x,top},{pos.x+size.x*std::min(hold,1.f),top+6.f*scale},
+                IM_COL32(255,106,42,255));
+        }
     }
 #endif
     if(!state.menu_only&&PlayerOverlay()&&state.settings.show_performance) {
@@ -1296,7 +1335,8 @@ void Overlay::Frame(unsigned width, unsigned height) {
             static constexpr const char* pages[]={"General","Save States","Graphics","HUD","Difficulty",
                 "Restoration","QOL","Audio","Controls","About","Diagnostics"};
             const float footer=38.f*ui_scale+ImGui::GetStyle().ItemSpacing.y;
-            ImGui::BeginChild("pages",{180.f*ui_scale,-footer});
+            ImGui::BeginChild("pages",{180.f*ui_scale,-footer},
+                state.menu_only?ImGuiChildFlags_NavFlattened:ImGuiChildFlags_None);
             for(int i=0;i<int(std::size(pages));++i) {
 #ifdef __ANDROID__
                 if(i==1)continue;
@@ -1307,7 +1347,8 @@ void Overlay::Frame(unsigned width, unsigned height) {
             ImGui::EndChild();
             ImGui::SameLine();
             ImGui::BeginChild(pages[state.page],{0,-footer},
-                ImGuiChildFlags_Borders|ImGuiChildFlags_AlwaysUseWindowPadding);
+                ImGuiChildFlags_Borders|ImGuiChildFlags_AlwaysUseWindowPadding|
+                (state.menu_only?ImGuiChildFlags_NavFlattened:ImGuiChildFlags_None));
             // Only the selected page is built; each keeps its own scroll position.
             const auto begin_page=[&](const char* name) {
                 if(std::strcmp(pages[state.page],name)!=0)return false;
@@ -1398,7 +1439,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 }
                 ImGui::EndDisabled();
                 ImGui::Separator();
-                ImGui::TextColored(Theme::Color(143,154,200),"Files are kept in the Zwischenspeicher folder next to Dekui.exe. Save states from an older DekUI build cannot be loaded.");
+                ImGui::TextColored(Theme::Color(143,154,200),"Files are kept in the Save States folder next to Dekui.exe. Save states from an older DekUI build cannot be loaded.");
                 if(ask_save)ImGui::OpenPopup("Overwrite save state?");
                 if(ask_load)ImGui::OpenPopup("Load save state?");
                 if(ImGui::BeginPopupModal("Overwrite save state?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -1483,7 +1524,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
         if(state.menu_only) {
             if(Theme::HexButton("Back",button,true,ui_scale))state.menu_closed=true;
             ImGui::SameLine();
-            ImGui::TextColored(Theme::Color(143,154,200),"Esc to close");
+            ImGui::TextColored(Theme::Color(143,154,200),"Esc or B to close");
         } else {
             if(Theme::HexButton("Resume",button,true,ui_scale))ToggleOverlay();
             ImGui::SameLine();
@@ -3197,7 +3238,43 @@ void Overlay::Presented() {
 }
 const ImDrawData* Overlay::DrawMenu(unsigned width, unsigned height) {
     Frame(width, height);
+    auto& state = *impl;
+    const ImGuiContext& g = *state.context;
+    if (g.HoveredId && g.HoveredId != state.last_hovered) state.menu_events |= MenuMoved;
+    state.last_hovered = g.HoveredId;
+    if (g.NavId && g.NavCursorVisible) {
+        if (g.NavId != state.last_focused) state.menu_events |= MenuMoved;
+        state.last_focused = g.NavId;
+    }
+    if ((g.IO.MouseClicked[0] && g.HoveredId) || g.NavActivateId)
+        state.menu_events |= MenuSelected;
     return ImGui::GetDrawData();
+}
+bool Overlay::MenuGamepad(MenuKey key, bool down) {
+    auto& state = *impl;
+    ImGui::SetCurrentContext(state.context);
+    const ImGuiContext& g = *state.context;
+    const bool inside = g.OpenPopupStack.Size > 0 || g.ActiveId != 0;
+    if (key == MenuKey::Cancel && down) {
+        if (!inside) return false;
+        state.menu_events |= MenuBack;
+    }
+    if (key == MenuKey::Previous || key == MenuKey::Next) {
+        constexpr int pages = 10; // Diagnostics is not offered without a game.
+        if (down && !inside) {
+            state.page = (state.page + (key == MenuKey::Next ? 1 : pages - 1)) % pages;
+            state.menu_events |= MenuMoved;
+        }
+        return true;
+    }
+    static constexpr ImGuiKey keys[] = {ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadDown,
+        ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadFaceDown,
+        ImGuiKey_GamepadFaceRight};
+    ImGui::GetIO().AddKeyEvent(keys[static_cast<int>(key)], down);
+    return true;
+}
+unsigned Overlay::TakeMenuEvents() {
+    return std::exchange(impl->menu_events, 0u);
 }
 bool Overlay::MenuClosed() const {
     return impl->menu_closed || !overlay_visible.load();
@@ -3231,5 +3308,11 @@ bool SettingsMenu::Render(std::uint32_t* pixels, int width, int height) {
     std::fill(pixels, pixels + std::size_t(width) * height, 0u);
     SoftRender::Render(*data, impl->font, pixels, width, height);
     return !impl->overlay.MenuClosed();
+}
+bool SettingsMenu::Gamepad(MenuKey key, bool down) {
+    return impl->overlay.MenuGamepad(key, down);
+}
+unsigned SettingsMenu::TakeEvents() {
+    return impl->overlay.TakeMenuEvents();
 }
 } // namespace MM3D

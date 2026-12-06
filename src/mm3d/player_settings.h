@@ -18,4 +18,8 @@ inline std::atomic<int> game_language_status{0}; // 0 idle, 1 pending, 2 saved, 
 inline constexpr bool SupportedLanguage(int value){return value>=1&&value<=5;}
 inline std::atomic<bool> fullscreen_shortcut{false}, textures_shortcut{false};
 inline std::atomic<bool> controls{false}, fullscreen{false}, quit{false}, about{false};
+// F10 and holding Escape: the frontend acts, the overlay shows what is happening.
+inline std::atomic<bool> mute_toggle{false}, escape_down{false}, escape_pressed{false};
+inline std::atomic<int> mute_notice{0}; // 1 muted, 2 unmuted.
+inline std::atomic<float> exit_hold{0.f}; // Progress of the hold, 0..1.
 }

@@ -16,6 +16,8 @@ PLAYER_FOLDERS = {
     'theme/fonts': 'Hier kommt deine Schriftart (.otf oder .ttf) hinein.',
     'theme/logo': 'Hier kommt dein Logo (.png) fuer das Startfenster hinein.',
     'theme/video': 'Hier kommt dein Hintergrundvideo (.mp4) fuer das Startfenster hinein.',
+    'theme/sounds': 'Hier kommen deine Menue-Sounds (.wav) hinein. Der Dateiname muss eines dieser '
+                    'Woerter enthalten: move, select, back, bell, close.',
 }
 
 

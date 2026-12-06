@@ -121,8 +121,14 @@ void EmuThread::run() {
     system.RegisterCoreLoopThreadId();
 #ifdef ENABLE_MM3D_PRESENTATION
     // Keep emulator save states next to the program, where they are easy to find.
-    const QString state_directory =
+    QString state_directory =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/Save States");
+    // Earlier builds used a German name. Keep using it if it cannot be renamed.
+    const QString old_directory =
         QCoreApplication::applicationDirPath() + QStringLiteral("/Zwischenspeicher");
+    if (!QDir(state_directory).exists() && QDir(old_directory).exists() &&
+        !QDir().rename(old_directory, state_directory))
+        state_directory = old_directory;
     if (QDir().mkpath(state_directory))
         FileUtil::UpdateUserPath(FileUtil::UserPath::StatesDir, state_directory.toStdString());
     else

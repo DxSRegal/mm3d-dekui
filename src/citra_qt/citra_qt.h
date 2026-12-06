@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <memory>
 #include <vector>
 #ifdef __unix__
@@ -95,6 +96,12 @@ enum class MediaType : u32;
 
 int LaunchQtFrontend(int argc, char* argv[]);
 
+#ifdef ENABLE_MM3D_PRESENTATION
+namespace MM3D {
+class Pad;
+}
+#endif
+
 class GMainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -175,8 +182,12 @@ private:
     void BootGame(const QString& filename);
 #ifdef ENABLE_MM3D_GAME_FOLDER
     void ShowStartScreen(const QString& rom_path);
+    void ReturnToStartScreen();
 #endif
     void ShutdownGame();
+#ifdef ENABLE_MM3D_PRESENTATION
+    void UpdateGameControls();
+#endif
 
 #ifdef ENABLE_DISCORD_RPC
     void SetDiscordEnabled(bool state);
@@ -395,6 +406,11 @@ private:
     QString game_path;
 #ifdef ENABLE_MM3D_GAME_FOLDER
     QWidget* start_screen = nullptr;
+#endif
+#ifdef ENABLE_MM3D_PRESENTATION
+    std::unique_ptr<MM3D::Pad> game_pad;
+    std::chrono::steady_clock::time_point hold_since{};
+    bool holding{false}, holding_escape{false};
 #endif
     // The title id of the game currently running
     u64 game_title_id;

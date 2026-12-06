@@ -10,6 +10,7 @@
 #include "mm3d/titles.h"
 #include "mm3d/translation.h"
 #include "mm3d/player_settings_bridge.h"
+#include "citra_qt/mm3d_pad.h"
 #include "citra_qt/configuration/configure_cheats.h"
 #include "citra_qt/configuration/configure_input.h"
 #include <QScopedValueRollback>
@@ -37,6 +38,7 @@
 #include <QIcon>
 #include <QLabel>
 #include <QMessageBox>
+#include <QProcess>
 #include <QPalette>
 #include <QSysInfo>
 #include <QtConcurrent/QtConcurrentMap>
@@ -618,6 +620,74 @@ void GMainWindow::ShowStartScreen(const QString& rom_path) {
     }
     screen->show();
     screen->setFocus();
+}
+#endif
+
+#ifdef ENABLE_MM3D_PRESENTATION
+void GMainWindow::UpdateGameControls() {
+    namespace Player = MM3D::PlayerSettings;
+    const bool mute = Player::mute_toggle.exchange(false);
+    const bool tapped = Player::escape_pressed.exchange(false);
+    if (!emulation_running || !emu_thread) {
+        Player::escape_down.store(false);
+        Player::exit_hold.store(0.f);
+        holding = false;
+        return;
+    }
+    if (mute) {
+        OnMute();
+        Player::mute_notice.store(Settings::values.audio_muted ? 1 : 2);
+    }
+    if (!game_pad) {
+        game_pad = std::make_unique<MM3D::Pad>();
+    }
+    const unsigned buttons = game_pad->Read();
+    const bool active = QGuiApplication::applicationState() == Qt::ApplicationActive;
+    if (!active) {
+        Player::escape_down.store(false);
+    }
+    const bool escape = Player::escape_down.load();
+    const unsigned combo = MM3D::Pad::Select | MM3D::Pad::Start;
+    const bool down = active && (escape || (buttons & combo) == combo);
+    const auto now = std::chrono::steady_clock::now();
+    const auto held = [&] {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(now - hold_since).count();
+    };
+    if (down) {
+        if (!holding) {
+            holding = true;
+            holding_escape = escape;
+            hold_since = now;
+        }
+        // The bar appears after a moment so that a tap does not flash it.
+        const float progress = std::clamp((float(held()) - 300.f) / 1200.f, 0.f, 1.f);
+        Player::exit_hold.store(progress);
+#ifdef ENABLE_MM3D_GAME_FOLDER
+        if (progress >= 1.f) {
+            holding = false;
+            ReturnToStartScreen();
+        }
+#endif
+        return;
+    }
+    const bool tap = active && !escape &&
+                     ((holding && holding_escape && held() < 400) || (!holding && tapped));
+    holding = false;
+    Player::exit_hold.store(0.f);
+    if (tap) {
+        ExitFullscreen();
+    }
+}
+#endif
+
+#ifdef ENABLE_MM3D_GAME_FOLDER
+void GMainWindow::ReturnToStartScreen() {
+    // A fresh process shows the start screen again with nothing left over from the game.
+    qApp->setProperty("mm3dRestart", true);
+    MM3D::PlayerSettings::exit_hold.store(0.f);
+    MM3D::PlayerSettings::escape_down.store(false);
+    const QScopedValueRollback<bool> confirmed{close_already_confirmed, true};
+    close();
 }
 #endif
 
@@ -1245,11 +1315,27 @@ bool GApplicationEventFilter::eventFilter(QObject* object, QEvent* event) {
         auto* key = static_cast<QKeyEvent*>(event);
         auto* widget = qobject_cast<QWidget*>(object);
         auto* window = widget ? widget->window() : nullptr;
+        const bool ours =
+            qobject_cast<GMainWindow*>(window) || qobject_cast<GRenderWindow*>(window);
+        if (key->key() == Qt::Key_F10 && key->modifiers() == Qt::NoModifier && ours &&
+            !MM3D::menu_without_game.load()) {
+            if (event->type() == QEvent::KeyPress && !key->isAutoRepeat())
+                MM3D::PlayerSettings::mute_toggle.store(true);
+            event->accept();
+            return true;
+        }
         if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier &&
             !MM3D::menu_without_game.load() &&
             (qobject_cast<GMainWindow*>(window) || qobject_cast<GRenderWindow*>(window))) {
-            if (event->type() == QEvent::KeyPress && !key->isAutoRepeat())
-                emit ExitFullscreen();
+            // A tap leaves fullscreen, holding returns to the main menu.
+            if (!key->isAutoRepeat()) {
+                if (event->type() == QEvent::KeyPress) {
+                    MM3D::PlayerSettings::escape_down.store(true);
+                    MM3D::PlayerSettings::escape_pressed.store(true);
+                } else if (event->type() == QEvent::KeyRelease) {
+                    MM3D::PlayerSettings::escape_down.store(false);
+                }
+            }
             event->accept();
             return true;
         }
@@ -1338,6 +1424,7 @@ void GMainWindow::ConnectWidgetEvents() {
 #else
         (void)controller_ticks;
 #endif
+        UpdateGameControls();
         using namespace MM3D::PlayerSettings;
         ApplyPending(Settings::values, [&] { system.ApplySettings(); },
                      [&] { config->Save(); });
@@ -4474,6 +4561,10 @@ void GMainWindow::closeEvent(QCloseEvent* event) {
     }
 
 #ifdef ENABLE_MM3D_GAME_FOLDER
+    if (start_screen && !static_cast<MM3D::StartScreen*>(start_screen)->RequestQuit()) {
+        event->ignore();
+        return;
+    }
     delete start_screen;
     start_screen = nullptr;
 #endif
@@ -4492,6 +4583,9 @@ void GMainWindow::closeEvent(QCloseEvent* event) {
     render_window->close();
     secondary_window->close();
     multiplayer_state->Close();
+#ifdef ENABLE_MM3D_PRESENTATION
+    game_pad.reset();
+#endif
     InputCommon::Shutdown();
     QWidget::closeEvent(event);
 }
@@ -5051,5 +5145,11 @@ int LaunchQtFrontend(int argc, char* argv[]) {
     app.processEvents();
 
     int result = app.exec();
+#ifdef ENABLE_MM3D_GAME_FOLDER
+    if (app.property("mm3dRestart").toBool()) {
+        QProcess::startDetached(QCoreApplication::applicationFilePath(), {},
+                                QCoreApplication::applicationDirPath());
+    }
+#endif
     return result;
 }

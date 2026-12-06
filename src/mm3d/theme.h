@@ -251,7 +251,7 @@ inline void Title(const char* text, ImFont* font, float scale) {
 inline bool NavItem(const char* label, bool selected, float scale) {
     const ImVec2 size{ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() + 16 * scale};
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton(label, size);
+    const bool clicked = ImGui::InvisibleButton(label, size, ImGuiButtonFlags_EnableNav);
     const bool hovered = ImGui::IsItemHovered() || ImGui::IsItemFocused();
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 end{pos.x + size.x, pos.y + size.y};
@@ -272,7 +272,7 @@ inline bool NavItem(const char* label, bool selected, float scale) {
 // Pointed button used for the main actions; glows red-orange under the pointer.
 inline bool HexButton(const char* label, ImVec2 size, bool primary, float scale) {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton(label, size);
+    const bool clicked = ImGui::InvisibleButton(label, size, ImGuiButtonFlags_EnableNav);
     const bool hovered = ImGui::IsItemHovered() || ImGui::IsItemFocused();
     auto* draw = ImGui::GetWindowDrawList();
     const float cut = std::min(12.f * scale, size.y / 2);

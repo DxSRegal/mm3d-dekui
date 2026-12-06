@@ -87,9 +87,9 @@ A custom fork of Azahar is used as the backing engine.
 
 ### Getting started
 
-1. Entpacke den Terminai-Build (nur Windows) in einen eigenen, beschreibbaren Ordner.
-2. Put Majora's Mask 3D (USA 1.1 or Europe 1.1) in the same folder as the application
-3. Run the app. First launch silently checks the game and prepares its files automatically.
+1. Unpack the Terminai build (Windows only) into its own writable folder.
+2. Put your own Majora's Mask 3D dump (USA 1.1 or Europe 1.1) into the `rom` folder.
+3. Run `Dekui.exe`. The first launch checks the game and prepares its files.
 
 **Press F1 to open settings and adjust camera zoom, HUD layout, controls, audio, graphics, restorations and difficulty.**
 

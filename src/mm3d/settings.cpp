@@ -173,6 +173,12 @@ bool Settings::Load(const QString& path) {
     file_select.title.y=value("file_select_title_y",0.f,-512.f,512.f);
     file_select.title.scale=value("file_select_title_scale",1.f,.01f,3.f);
     disable_tatl_reminders=object.value("disable_tatl_reminders").toBool(false);
+    show_bomber_code=object.value("show_bomber_code").toBool(true);
+    {
+        const auto levels=object.value("sound_volume").toArray();
+        for(int i=0;i<int(sound_volume.size());++i)
+            sound_volume[i]=std::clamp(levels.at(i).toInt(100),0,100);
+    }
     disable_bomber_approach=object.value("disable_bomber_approach").toBool(false);
     sword_activate_owls=object.value("sword_activate_owls").toBool(false);
     classic_saving=object.value("classic_saving").toBool(false);
@@ -644,6 +650,12 @@ bool Settings::Save(const QString& path) const {
     object.insert("sword_activate_owls",sword_activate_owls);
     object.insert("disable_bomber_approach",disable_bomber_approach);
     object.insert("disable_tatl_reminders",disable_tatl_reminders);
+    object.insert("show_bomber_code",show_bomber_code);
+    {
+        QJsonArray levels;
+        for(const int level:sound_volume)levels.append(level);
+        object.insert("sound_volume",levels);
+    }
     object.insert("startup_logo_x",startup.logo.x);
     object.insert("startup_logo_y",startup.logo.y);
     object.insert("startup_logo_scale",startup.logo.scale);

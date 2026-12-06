@@ -23,6 +23,8 @@ public:
     // Returns false if this input asks to close the menu.
     bool Gamepad(MenuKey key, bool down);
     unsigned TakeEvents();
+    // Opens on the Mods page instead of the first one.
+    void ShowMods();
 
 private:
     struct Impl;

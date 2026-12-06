@@ -183,6 +183,7 @@ private:
 #ifdef ENABLE_MM3D_GAME_FOLDER
     void ShowStartScreen(const QString& rom_path);
     void ReturnToStartScreen();
+    void RestoreControllerMapping();
 #endif
     void ShutdownGame();
 #ifdef ENABLE_MM3D_PRESENTATION

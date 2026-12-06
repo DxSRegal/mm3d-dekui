@@ -15,6 +15,7 @@ public:
     const ImDrawData* DrawMenu(unsigned width, unsigned height);
     bool MenuClosed() const;
     bool MenuGamepad(MenuKey key, bool down);
+    void ShowModsPage();
     unsigned TakeMenuEvents();
     Overlay(const Vulkan::Instance& instance, vk::Format format, unsigned image_count,
             std::mutex* submit_mutex = nullptr);

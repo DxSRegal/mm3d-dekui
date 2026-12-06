@@ -4,6 +4,7 @@
 
 #include <cstring>
 #ifdef ENABLE_MM3D_PRESENTATION
+#include "mm3d/mod_layers.h"
 #include "mm3d/translation.h"
 #include "mm3d/titles.h"
 #endif
@@ -641,6 +642,15 @@ Loader::ResultStatus NCCHContainer::ReadRomFS(std::shared_ptr<RomFSReader>& romf
     }
 
 #ifdef ENABLE_MM3D_PRESENTATION
+    // The player's own mods, on top of everything the setup installed.
+    if (!is_proto && use_layered_fs && MM3D::Titles::IsSupported(GetModId(ncch_header.program_id))) {
+        for (const auto& layer : MM3D::ModLayers::Get()) {
+            LOG_INFO(Service_FS, "Mod layer: {}{}", layer.romfs, layer.romfs_ext);
+            romfs_file = std::make_shared<LayeredFS>(std::move(romfs_file), layer.romfs,
+                                                     layer.romfs_ext);
+        }
+    }
+
     const auto translation = MM3D::Translation::RomFS();
     if (!is_proto && use_layered_fs && MM3D::Titles::IsSupported(GetModId(ncch_header.program_id)) &&
         !translation.empty()) {

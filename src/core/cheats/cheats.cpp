@@ -13,6 +13,7 @@
 #ifdef ENABLE_MM3D_PRESENTATION
 #include "core/memory.h"
 #include "core/hle/kernel/process.h"
+#include "mm3d/bomber_code.h"
 #include "mm3d/simple_cheats.h"
 #include "mm3d/titles.h"
 #endif
@@ -120,8 +121,14 @@ void CheatEngine::RunCallback([[maybe_unused]] std::uintptr_t user_data, s64 cyc
             std::optional<u32> Read(u32 at){return memory.Read32OrNullopt(process,at);}
             void Write(u32 at,u32 value){memory.Write32(process,at,value);}
         } guest{system.Memory(),*process};
-        MM3D::SimpleCheats::Tick(guest,process->codeset&&MM3D::Titles::IsSupported(process->codeset->program_id));
-    } else MM3D::SimpleCheats::Reset();
+        const bool supported =
+            process->codeset && MM3D::Titles::IsSupported(process->codeset->program_id);
+        MM3D::SimpleCheats::Tick(guest, supported);
+        MM3D::BomberCode::Tick(guest, supported);
+    } else {
+        MM3D::SimpleCheats::Reset();
+        MM3D::BomberCode::shown = 0;
+    }
 #endif
     {
         std::shared_lock lock{cheats_list_mutex};

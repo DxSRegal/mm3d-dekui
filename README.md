@@ -1,4 +1,33 @@
-# DekUI
+# Terminai
+
+**Terminai 1.0** ist die persönliche Version von **LooksLikeRegal**: Majora's Mask 3D auf einem Bildschirm, am PC.
+Entstanden ist das Ganze einfach aus **Langeweile und Neugier**.
+
+*Terminai is LooksLikeRegal's personal version of DekUI, made out of boredom and curiosity. The UI is English.*
+
+## Woher es stammt
+
+Terminai ist nicht von Grund auf neu. Es baut auf der Arbeit anderer auf:
+
+- **[Citra](https://github.com/citra-emu)**, der 3DS-Emulator, der als **[Azahar](https://github.com/azahar-emu/azahar)** weiterlebt
+- **[DekUI](https://github.com/tgacquin/mm3d-dekui)** von **Thomas Gacquin**, das Majora's Mask 3D auf einen Bildschirm bringt
+- **[Project Restoration](https://github.com/leoetlino/project-restoration)** von **leoetlino** und Mitwirkenden
+
+Die ursprünglichen Urheberhinweise und Lizenzen bleiben erhalten (GPL, siehe [license.txt](license.txt)).
+Terminai hat nichts mit Nintendo zu tun, und keines der genannten Projekte unterstützt oder prüft diese Version.
+Probleme mit Terminai bitte **nicht** bei den ursprünglichen Projekten melden. Es sind keine Spiele, Schlüssel oder
+Spielstände enthalten.
+
+## Was Terminai gegenüber DekUI ändert (seit Dezember 2026)
+
+- Europäische Version des Spiels und Deutsch als Spielsprache
+- Eigenes Startfenster mit Controller-Bedienung, eigenen Sounds und Rückkehr ins Hauptmenü im selben Fenster
+- Mod-Menü für eigene RomFS-Mods im Ordner `mods`
+- Lautstärke getrennt nach Musik, Systemtönen, Stimmen, Gegnern, Umgebung sowie Link und Items
+- Cheats-Reiter, Anzeige des Bomber-Codes, Knopf zum Wiederherstellen der Xbox-Belegung
+- Speicherstände (Save States) mit Warnhinweis, Discord-Status
+
+## Aus der DekUI-Beschreibung (Original, Englisch)
 
 This is a mod to make Majora's Mask 3D fully functional on one screen. In fact, the bottom screen isn't even accessible.
 
@@ -8,9 +37,7 @@ customizable experience so it could feel fresh for returning players.
 
 A custom fork of Azahar is used as the backing engine.
 
-**Update:** The Ocarina of Time 3D version of this mod has been released! Try it out [here](https://github.com/tgacquin/oot3d-sariaui)
-
-## Features
+### Features
 
 - Gear, Masks, Items, and Map accessible all through one screen with item models and descriptions preserved
 - 60fps interpolation with CPU (default) and GPU options; select Original in Graphics for 30fps
@@ -33,7 +60,7 @@ A custom fork of Azahar is used as the backing engine.
 - French and Spanish support with translations for custom button prompts and new dialogue
 - Many other minor changes in camera and HUD elements
 
-## Screenshots
+### Screenshots
 
 <table>
   <tr>
@@ -58,16 +85,16 @@ A custom fork of Azahar is used as the backing engine.
   </tr>
 </table>
 
-## Getting started
+### Getting started
 
-1. Download the latest release corresponding to your platform
+1. Entpacke den Terminai-Build (nur Windows) in einen eigenen, beschreibbaren Ordner.
 2. Put Majora's Mask 3D (USA 1.1 or Europe 1.1) in the same folder as the application
 3. Run the app. First launch silently checks the game and prepares its files automatically.
 
 **Press F1 to open settings and adjust camera zoom, HUD layout, controls, audio, graphics, restorations and difficulty.**
 
 
-## Updating
+### Updating
 
 1. Close DekUI and back up your entire `user` folder.
 2. Extract the complete new release into a separate writable folder.
@@ -78,7 +105,7 @@ Saves, HUD settings, graphics preferences, custom textures, and unrelated mods a
 
 If the upgrade fails or is interrupted, the game will not open; relaunch to retry. Resource backups are retained under `user/setup/resource-upgrade-backup-*` after success, or `user/setup/resource-upgrade-pending/backup` while an upgrade is pending. Do not delete your `user` folder or these backups to troubleshoot.
 
-## Troubleshooting
+### Troubleshooting
 
 #### Crash with code ___ when launching through Recomp Launcher
 
@@ -106,14 +133,8 @@ CPU interpolation is expensive due to relying on hardware shaders (done to preve
 If this happens, please use GPU interpolation which is much less demanding, but expect hitches as the game builds its shader cache. These should go away after ~2 hours of playing.
 
 
-## Reporting issues
 
-Found a bug or crash? Please report it at:
-https://github.com/tgacquin/mm3d-dekui/issues
-
-Include your version, operating system, and steps to reproduce the issue.
-
-## Note about this project
+### Note from the original DekUI author
 
 AI was used extensively for the purpose of identifying each element the game renders and allowing repositioning, scaling, and transforming of them from the bottom screen to the top screen. This project otherwise would not have been feasible for me to do as the game is not yet decompiled and changes have to be done at the assembly level. However, all repositioning/scaling of the elements for a clean interface was done by me and required a lot of forethought in terms of
 how the layouts should look. For those unwilling to try this project because of this, please play the recompilation which is also an excellent way to enjoy this game.

@@ -1,6 +1,7 @@
 // Copyright 2026 MM3D presentation contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <array>
 #include "mm3d/depth_of_field.h"
 #include "mm3d/ambient_occlusion.h"
 #include "mm3d/ocarina_prompt.h"
@@ -68,6 +69,9 @@ struct Settings {
     bool mute_music = false;
     bool disable_low_health_beep = false;
     bool disable_tatl_reminders = false;
+    // Percent per sound group, in the order of Music::Group.
+    std::array<int,6> sound_volume{100,100,100,100,100,100};
+    bool show_bomber_code = true;
     bool single_screen_text = true;
     bool stick_click_controls = true; // First launch only; legacy settings retain their controls.
     bool fix_bloom = true;

@@ -1,5 +1,15 @@
 # Changelog
 
+## Terminai 1.0
+
+LooksLikeRegal's version of DekUI.
+
+- Mods page and a Mods button on the start screen; RomFS mods from the `mods` folder apply at the next game start.
+- Separate volumes for music, system sounds, voices, enemies, environment, and Link and items.
+- Cheats page, optional display of the Bombers' code in East Clock Town, and a button to restore the Xbox controller mapping.
+- Smaller hold-to-leave box with a new loading bar, reordered settings pages, Info and About merged.
+- The fan translation controls were removed from the settings.
+
 ## 1.1.0
 
 ### Added

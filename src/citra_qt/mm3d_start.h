@@ -102,7 +102,7 @@ protected:
             return;
         }
         PaintLogo(painter);
-        static constexpr const char* labels[] = {"Start Game", "Settings", "Quit"};
+        static constexpr const char* labels[] = {"Start Game", "Settings", "Mods", "Quit"};
         for (int i = 0; i < Buttons; ++i)
             PaintButton(painter, ButtonRect(i), QString::fromLatin1(labels[i]), selected == i);
         const double s = Scale();
@@ -302,7 +302,7 @@ private:
     }
     QRectF ButtonRect(int index) const {
         const double s = Scale();
-        const double top = height() / 2.0 + (30 + index * 72) * s;
+        const double top = height() / 2.0 + (14 + index * 70) * s;
         return QRectF(width() - (96 + 320) * s, top, 320 * s, 58 * s);
     }
     int ButtonAt(const QPointF& point) const {
@@ -426,12 +426,12 @@ private:
     void Activate(int index) {
         if (starting || leaving)
             return;
-        if (index == 1) {
+        if (index == 1 || index == 2) {
             sounds.Play(MenuSounds::Select);
-            OpenSettings();
+            OpenSettings(index == 2);
             return;
         }
-        if (index == 2) {
+        if (index == 3) {
             // The close event plays the sound, as for the window's own close button.
             window()->close();
             return;
@@ -445,12 +445,14 @@ private:
             callback();
         });
     }
-    void OpenSettings() {
+    void OpenSettings(bool mods = false) {
         if (menu || starting || leaving)
             return;
         setCursor(Qt::ArrowCursor);
         try {
             menu = std::make_unique<SettingsMenu>();
+            if (mods)
+                menu->ShowMods();
         } catch (const std::exception& error) {
             LOG_ERROR(Frontend, "Unable to open the settings menu: {}", error.what());
             return;
@@ -580,7 +582,7 @@ private:
         discord = -1;
     }
 
-    static constexpr int Buttons = 3;
+    static constexpr int Buttons = 4;
 
     Core::System& system;
     std::function<void()> start;

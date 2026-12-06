@@ -18,6 +18,20 @@ template<class M> bool IsLowHealthAlarm(M& m,U32 sound) {
     if(sound<0x100000||sound>0x3fffff50||(sound&3))return false;
     return m.Read(sound+0xac)==LowHealthAlarm;
 }
+// Player volume per group of sounds, 0..1.
+enum Group : unsigned { MusicGroup, SystemGroup, VoiceGroup, EnemyGroup, WorldGroup, PlayerGroup, Groups };
+inline std::array<std::atomic<float>,Groups> group_volume{1.f,1.f,1.f,1.f,1.f,1.f};
+// Sound effect ID blocks from Project Restoration's game/sound.h. Streams use an
+// overlapping ID space and are classified separately.
+constexpr unsigned EffectGroup(U32 id) {
+    if(id==0x01000277||(id>=0x0100076c&&id<=0x010007e4&&id!=0x010007b2))return SystemGroup;
+    if(id>=0x010007f9&&id<=0x01000984)return VoiceGroup;
+    if(id==0x01000467||id==0x010007b2||id==0x01000a34||id==0x01000a35)return WorldGroup;
+    if((id>=0x01000466&&id<=0x0100076b)||(id>=0x01000995&&id<=0x01000a33))return EnemyGroup;
+    if(id>=0x01000256&&id<=0x01000465)return WorldGroup;
+    if(id>=0x01000001&&id<=0x01000255)return PlayerGroup;
+    return Groups; // ocarina notes, songs and unused entries stay untouched
+}
 // Temporary owl transition envelope; never changes the user volume setting.
 inline std::atomic<float> transition_gain{1.f};
 
@@ -72,13 +86,15 @@ inline bool IsMusic(U32 id) {
     default:return true;
     }
 }
-template<class M> bool IsMusicSound(M& m,U32 sound) {
+template<class M> bool IsStream(M& m,U32 sound) {
     if(sound<0x100000||sound>0x3fffff50||(sound&3))return false;
     const auto initialized=m.Read(Initialized);
     if(!initialized||!(*initialized&1))return false;
-    bool stream=false;
-    for(unsigned i=0;i<5;++i)if(m.Read(Manager+0x4cc+4*i)==sound){stream=true;break;}
-    if(!stream)return false;
+    for(unsigned i=0;i<5;++i)if(m.Read(Manager+0x4cc+4*i)==sound)return true;
+    return false;
+}
+template<class M> bool IsMusicSound(M& m,U32 sound) {
+    if(!IsStream(m,sound))return false;
     // Read the active sound's ID rather than the requested track: the manager
     // clears its ID before a stopped track finishes fading out.
     const auto id=m.Read(sound+0xac);
@@ -120,6 +136,15 @@ template<class M> void Store(M& m,U32 sound,U32 command,U32 volume_bits) {
     else if((mute||fade<1.f)&&music)
         volume_bits=mute?0u:std::bit_cast<U32>(std::bit_cast<float>(volume_bits)*fade);
     if(disable_low_health_beep.load()&&IsLowHealthAlarm(m,sound))volume_bits=0;
+    unsigned group=Groups;
+    if(music)group=MusicGroup;
+    else if(sound>=0x100000&&sound<=0x3fffff50&&!(sound&3)&&!IsStream(m,sound)) {
+        if(const auto id=m.Read(sound+0xac))group=EffectGroup(*id);
+    }
+    if(group<Groups) {
+        const float level=std::clamp(group_volume[group].load(),0.f,1.f);
+        if(level<1.f)volume_bits=std::bit_cast<U32>(std::bit_cast<float>(volume_bits)*level);
+    }
     m.Write(command+0x14,volume_bits);
 }
 }

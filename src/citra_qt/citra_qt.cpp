@@ -27,6 +27,7 @@
 #include "mm3d/pause_control.h"
 #include "mm3d/diagnostics.h"
 #include "mm3d/settings_menu.h"
+#include "mm3d/mods.h"
 #include <imgui.h>
 #endif
 #include <iostream>
@@ -700,6 +701,41 @@ void GMainWindow::UpdateGameControls() {
 #endif
 
 #ifdef ENABLE_MM3D_GAME_FOLDER
+// "Restore Xbox mapping": the same mapping the first start applies, on demand. Unlike
+// the automatic setup it also replaces bindings the player changed, which stay
+// available in their previous profile.
+void GMainWindow::RestoreControllerMapping() {
+    using namespace MM3D::ControllerAutoConfig;
+    auto controllers = InputCommon::GetConnectedControllers();
+    std::stable_sort(controllers.begin(), controllers.end(), [](const auto& a, const auto& b) {
+        return a.Get("active", 0) > b.Get("active", 0);
+    });
+    for (const auto& controller : controllers) {
+        auto mapped = Settings::values.current_input_profile;
+        if (!Map(mapped, controller, InputCommon::GetControllerButtonBinds,
+                 InputCommon::GetControllerAnalogBinds))
+            continue;
+        auto& profiles = Settings::values.input_profiles;
+        const int current = Settings::values.current_input_profile_index;
+        if (current >= 0 && current < int(profiles.size()))
+            Settings::SaveProfile(current);
+        const auto automatic = std::find_if(profiles.begin(), profiles.end(), [&](const auto& p) {
+            return p.name == mapped.name;
+        });
+        int index = int(automatic - profiles.begin());
+        if (automatic == profiles.end())
+            profiles.push_back(std::move(mapped));
+        else
+            *automatic = std::move(mapped);
+        Settings::LoadProfile(index);
+        system.ApplySettings();
+        config->Save();
+        MM3D::PlayerSettings::reset_controller_status.store(1);
+        return;
+    }
+    MM3D::PlayerSettings::reset_controller_status.store(2);
+}
+
 void GMainWindow::ReturnToStartScreen() {
     if (!emulation_running || start_screen) {
         return;
@@ -1492,6 +1528,19 @@ void GMainWindow::ConnectWidgetEvents() {
                 QMessageBox::warning(this,tr("Texture folder"),
                     tr("Could not open the texture folder. You can find it at:\n%1").arg(path));
         }
+        if(open_mods.exchange(false)) {
+#ifdef ENABLE_MM3D_GAME_FOLDER
+            const QString path=MM3D::GameFolder::Root()+QStringLiteral("/mods");
+            if(!QDir().mkpath(path) || !QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+                QMessageBox::warning(this,tr("Mods folder"),
+                    tr("Could not open the mods folder. You can find it at:\n%1").arg(path));
+#endif
+        }
+        if(reset_controller.exchange(false)) {
+#ifdef ENABLE_MM3D_GAME_FOLDER
+            RestoreControllerMapping();
+#endif
+        }
         if(open_cheats.exchange(false)) {
             u64 title_id{};
             if(system.IsPoweredOn() &&
@@ -1976,6 +2025,7 @@ void GMainWindow::BootGame(const QString& filename) {
         QMessageBox::critical(this, tr("MM3D setup"), tr("Only the supported game in the Dekui folder can be opened in this build."));
         return;
     }
+    MM3D::ModLayers::Set(MM3D::Mods::Layers(MM3D::GameFolder::Root()+QStringLiteral("/mods")));
     if (const auto error=MM3D::GameFolder::Validate(); !error.isEmpty()) {
         QMessageBox::critical(this, tr("MM3D setup"), error);
         return;

@@ -20,6 +20,10 @@ PLAYER_FOLDERS = {
     'theme/video': 'Hier kommt dein Hintergrundvideo (.mp4) fuer das Startfenster hinein.',
     'theme/sounds': 'Hier kommen deine Menue-Sounds (.wav) hinein. Der Dateiname muss eines dieser '
                     'Woerter enthalten: move, select, back, bell, close.',
+    'mods': 'Hier kommt jeder Mod in einen eigenen Ordner: mods\\Mod-Name\\romfs\\... (auch '
+            'romfs_ext). Ein- und ausschalten im Startfenster unter Mods. Gilt ab dem naechsten '
+            'Spielstart. Bei gleichen Dateien gewinnt der Mod, der in der Liste zuerst steht. '
+            'Mods in user\\load\\mods bleiben davon unberuehrt und sind immer aktiv.',
 }
 
 

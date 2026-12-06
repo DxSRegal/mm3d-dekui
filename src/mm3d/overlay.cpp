@@ -66,6 +66,11 @@
 #include "mm3d/bloom_sampling.h"
 #include "mm3d/fog.h"
 #include "mm3d/bottle_healing.h"
+#include "mm3d/bomber_code.h"
+#ifndef __ANDROID__
+#include "mm3d/game_folder.h"
+#include "mm3d/mods.h"
+#endif
 #include "mm3d/player_settings.h"
 #include "mm3d/settings.h"
 #include "mm3d/restoration_hud.h"
@@ -104,6 +109,12 @@ QString SettingsBackupPath(const QString& directory,const QString& kind) {
     return folder+QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd_HH-mm-ss-zzz")+
         "-"+kind+"-"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
 }
+// The player settings pages, in the order they are listed.
+constexpr const char* pages[]={"General","Audio","Graphics","Controls","Dekui Controls",
+    "Save States","HUD","Difficulty","Restoration","QOL","Cheats","Mods","Info","Diagnostics"};
+[[maybe_unused]] constexpr int SaveStatesPage=5;
+constexpr int ModsPage=11, DiagnosticsPage=13;
+static_assert(std::size(pages)==DiagnosticsPage+1 && std::size(pages)<=MenuNav::Pages);
 void ApplyFrameInterpolation(bool enabled, bool cpu_vertices) {
     CpuInterpolation::enabled.store(cpu_vertices);
     CameraMidpoint::enabled=enabled;
@@ -134,6 +145,8 @@ void ApplyPresentationSettings(const Settings& settings) {
     PlayerHud::ApplyMagicHeight(settings.magic_bar_height);
     AudioCore::HLE::accuracy_mode.store(static_cast<AudioCore::HLE::AccuracyMode>(settings.hle_audio_accuracy));
     Music::muted.store(settings.mute_music);
+    for(unsigned i=0;i<Music::Groups;++i)Music::group_volume[i].store(settings.sound_volume[i]/100.f);
+    BomberCode::enabled.store(settings.show_bomber_code);
     Music::disable_low_health_beep.store(settings.disable_low_health_beep);
     TatlReminders::disabled.store(settings.disable_tatl_reminders);
     SingleScreenText::enabled.store(settings.single_screen_text);
@@ -731,39 +744,62 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 {pos.x+size.x+padding,pos.y+size.y+padding},IM_COL32(0,0,0,170),5.f*scale);
             draw->AddText(ImGui::GetFont(),font_size,pos,IM_COL32(255,255,255,255),label);
         }
+        if(const int code=BomberCode::shown.load();code>0&&!overlay_visible.load()) {
+            const auto label="Bombers' code: "+std::to_string(code);
+            const auto size=ImGui::GetFont()->CalcTextSizeA(font_size,FLT_MAX,0,label.c_str());
+            const ImVec2 pos{float(width)-margin-padding-size.x,float(height)-margin-padding-size.y};
+            draw->AddRectFilled({pos.x-padding,pos.y-padding},
+                {pos.x+size.x+padding,pos.y+size.y+padding},IM_COL32(0,0,0,170),5.f*scale);
+            draw->AddText(ImGui::GetFont(),font_size,pos,IM_COL32(255,233,184,255),label.c_str());
+        }
         if(const float hold=PlayerSettings::exit_hold.load();hold>0) {
             // From top to bottom: the animation, the bar it runs along, and what will happen.
-            const char* label=PlayerSettings::exit_quits.load()
-                ?"Hold to close Dekui - unsaved progress will be lost"
-                :"Hold to return to the main menu - unsaved progress will be lost";
-            const auto size=ImGui::GetFont()->CalcTextSizeA(font_size,FLT_MAX,0,label);
-            const float bar_width=std::max(size.x,520.f*scale),bar_height=8.f*scale,gap=8.f*scale;
+            const bool closing=PlayerSettings::exit_quits.load();
+            const char* label=closing?"Hold to close Dekui - unsaved progress will be lost"
+                                     :"Hold to return to the main menu - unsaved progress will be lost";
+            const float label_size=15.f*scale;
+            const auto size=ImGui::GetFont()->CalcTextSizeA(label_size,FLT_MAX,0,label);
+            const float inner=std::max(size.x,340.f*scale),bar_height=12.f*scale,gap=6.f*scale;
+            const float edge=9.f*scale;
             float gif_height=0,gif_width=0;
             if(!state.hold_gif.Empty()) {
-                gif_height=84.f*scale;
+                gif_height=56.f*scale;
                 gif_width=gif_height*state.hold_gif.Aspect();
-                if(gif_width>bar_width/3) {
-                    gif_width=bar_width/3;
+                if(gif_width>inner/4) {
+                    gif_width=inner/4;
                     gif_height=gif_width/state.hold_gif.Aspect();
                 }
             }
-            const float left=(float(width)-bar_width)/2;
-            const float text_top=float(height)-margin-padding-size.y;
+            const float left=(float(width)-inner)/2;
+            const float text_top=float(height)-margin-edge-size.y;
             const float bar_top=text_top-gap-bar_height;
-            const float gif_top=bar_top-gif_height-(gif_height>0?2.f*scale:0.f);
-            draw->AddRectFilled({left-padding,gif_top-padding},
-                {left+bar_width+padding,text_top+size.y+padding},IM_COL32(0,0,0,190),5.f*scale);
-            const float progress=std::min(hold,1.f);
+            const float gif_top=bar_top-gif_height-(gif_height>0?3.f*scale:0.f);
+            const ImVec2 box_min{left-edge,gif_top-edge},box_max{left+inner+edge,text_top+size.y+edge};
+            draw->AddRectFilled(box_min,box_max,IM_COL32(8,9,22,215),10.f*scale);
+            draw->AddRect(box_min,box_max,IM_COL32(111,134,232,150),10.f*scale,0,1.5f*scale);
+            const float progress=std::clamp(hold,0.f,1.f),radius=bar_height/2;
+            const ImVec2 track_min{left,bar_top},track_max{left+inner,bar_top+bar_height};
+            draw->AddRectFilled(track_min,track_max,IM_COL32(34,38,74,255),radius);
+            // A rounded fill that glows towards its tip.
+            const float tip=left+std::max(bar_height,inner*progress);
+            if(progress>0) {
+                draw->AddRectFilled({left,bar_top-2.f*scale},{tip+2.f*scale,bar_top+bar_height+2.f*scale},
+                    IM_COL32(255,106,42,60),radius+2.f*scale);
+                draw->AddRectFilled(track_min,{tip,bar_top+bar_height},IM_COL32(226,66,34,255),radius);
+                draw->AddRectFilled({left+radius,bar_top+2.f*scale},{std::max(left+radius,tip-radius),bar_top+bar_height*.45f},
+                    IM_COL32(255,196,96,150),2.f*scale);
+                const ImVec2 centre{tip-radius,bar_top+radius};
+                draw->AddCircleFilled(centre,radius*1.5f,IM_COL32(255,178,62,90));
+                draw->AddCircleFilled(centre,radius*.8f,IM_COL32(255,233,184,255));
+            }
+            draw->AddRect(track_min,track_max,IM_COL32(120,132,200,170),radius,0,1.f*scale);
             if(gif_height>0) {
-                const float x=left+(bar_width-gif_width)*progress;
+                const float x=left+(inner-gif_width)*progress;
                 state.hold_gif.Draw(*draw,ImGui::GetIO().Fonts->TexID,now,
                     {x,gif_top},{x+gif_width,gif_top+gif_height});
             }
-            draw->AddRectFilled({left,bar_top},{left+bar_width,bar_top+bar_height},IM_COL32(60,60,80,255));
-            draw->AddRectFilled({left,bar_top},{left+bar_width*progress,bar_top+bar_height},
-                IM_COL32(255,106,42,255));
-            draw->AddText(ImGui::GetFont(),font_size,{(float(width)-size.x)/2,text_top},
-                IM_COL32(255,255,255,255),label);
+            draw->AddText(ImGui::GetFont(),label_size,{(float(width)-size.x)/2,text_top},
+                IM_COL32(222,228,255,255),label);
         }
     }
 #endif
@@ -858,6 +894,39 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 state.status=state.settings.Save(state.directory+"presentation.json")?"Audio settings saved":"Audio settings save FAILED";
             }
             hover_help("Balanced keeps the usual audio processing, with accurate decoding and resampling for rupee pickup, counter and falling tones. Effects reusing those samples also receive the correction. Accurate HLE applies accurate decoding and resampling to all audio. Changes apply as each sound starts its next buffer.");
+        };
+        const auto sound_group_controls=[&]() {
+            ImGui::SeparatorText("Volume by type");
+            static constexpr const char* names[Music::Groups]={"Music","System sounds","Voices",
+                "Enemies","Environment","Link and items"};
+            bool changed=false,released=false;
+            for(unsigned i=0;i<Music::Groups;++i) {
+                int& value=state.settings.sound_volume[i];
+                if(ImGui::SliderInt(names[i],&value,0,100,"%d%%",ImGuiSliderFlags_AlwaysClamp)) {
+                    Music::group_volume[i].store(value/100.f);
+                    changed=true;
+                }
+                released|=ImGui::IsItemDeactivatedAfterEdit();
+            }
+            if(ImGui::Button("Reset volumes")) {
+                state.settings.sound_volume.fill(100);
+                for(auto& group:Music::group_volume)group.store(1.f);
+                released=true;
+            }
+            help_text("Applies to sounds as they play. The ocarina and played songs keep their volume.");
+            // Saved once the slider is let go, not on every step of a drag.
+            if(released || (changed && !ImGui::IsAnyItemActive()))
+                state.status=state.settings.Save(state.directory+"presentation.json")?"Audio settings saved":"Audio settings save FAILED";
+            ImGui::Separator();
+        };
+        [[maybe_unused]] const auto controller_reset_control=[&]() {
+#ifdef ENABLE_MM3D_GAME_FOLDER
+            if(ImGui::Button("Restore Xbox controller mapping"))PlayerSettings::reset_controller.store(true);
+            hover_help("Maps the connected controller again with the standard layout. Your other control profiles are kept.");
+            const int status=PlayerSettings::reset_controller_status.load();
+            if(status==1)ImGui::TextUnformatted("Controller mapped.");
+            else if(status==2)ImGui::TextWrapped("No controller found. Connect it and try again.");
+#endif
         };
         const auto mute_music_control=[&]() {
             if(ImGui::Checkbox("Mute music",&state.settings.mute_music)) {
@@ -1113,31 +1182,6 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 state.status=state.settings.Save(state.directory+"presentation.json")?"Text setting saved":"Text setting save FAILED";
             }
             help_text("Updates English, French and Spanish game instructions for the selected controls and a single screen. Applies when a message is next opened.");
-            ImGui::SeparatorText("Fan translation");
-#ifndef ANDROID
-            if(ImGui::Button("Import translation folder...")) Translation::import_requested.store(true);
-#endif
-            static unsigned translation_revision=0;
-            static bool translation_enabled=false, translation_installed=false;
-            const auto revision=Translation::preferences_revision.load();
-            const auto directory=state.directory.toStdString();
-            if(translation_revision!=revision) {
-                translation_enabled=Translation::Requested(directory);
-                translation_installed=Translation::Installed(directory);
-                translation_revision=revision;
-            }
-            ImGui::BeginDisabled(!translation_installed && !translation_enabled);
-            if(ImGui::Checkbox("Use imported translation (restart required)",&translation_enabled)) {
-                if(Translation::SetEnabled(directory,translation_enabled))
-                    state.status="Translation preference saved. Restart the game to apply.";
-                else {
-                    translation_enabled=Translation::Requested(directory);
-                    state.status="Translation could not be enabled. Import the folder again.";
-                }
-            }
-            ImGui::EndDisabled();
-            help_text("Imports USA-compatible translation packs in any language. Only messages changed by enabled DekUI features use English fallback: controls, classic save/time dialogue and multiplied shop prices. Other text stays translated. Importing or toggling takes effect when you restart the game.");
-            ImGui::TextUnformatted(Translation::active.load() ? "Imported translation active this session" : "Standard resources active this session");
         };
         const auto general_controls=[&]() {
             static QString shader_reset_error;
@@ -1213,6 +1257,11 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 state.status=state.settings.Save(state.directory+"presentation.json")?"QOL setting saved":"QOL save FAILED";
             }
             hover_help("Disables regular Tatl reminders on the D-pad. Alarms you set in the notebook still appear.");
+            if(ImGui::Checkbox("Show the Bombers' code",&state.settings.show_bomber_code)) {
+                BomberCode::enabled.store(state.settings.show_bomber_code);
+                state.status=state.settings.Save(state.directory+"presentation.json")?"QOL setting saved":"QOL save FAILED";
+            }
+            help_text("While you are in East Clock Town, shows the current code for the Bombers' hideout in a corner of the screen. You still enter it yourself.");
         };
         const auto difficulty_controls=[&]() {
             int multiplier=state.settings.damage_multiplier;
@@ -1269,7 +1318,7 @@ void Overlay::Frame(unsigned width, unsigned height) {
             using namespace SimpleCheats;
             const bool available=ready.load();
             ImGui::TextWrapped("Buttons apply once. Infinite cheats last for this session. Changes to your inventory can be saved with the game.");
-            if(!available)ImGui::TextWrapped("Load a save in the supported USA Restoration build to use cheats.");
+            if(!available)ImGui::TextWrapped("Load a save and resume the game once to use cheats.");
             ImGui::BeginDisabled(!available);
             for(unsigned i=0;i<Count;++i) {
                 if(i==0)ImGui::SeparatorText("Health, magic and rupees");
@@ -1308,6 +1357,39 @@ void Overlay::Frame(unsigned width, unsigned height) {
             else if(result.load()==-1)ImGui::TextUnformatted("Not applied: load a supported game save first.");
             else if(result.load()==-2)ImGui::TextUnformatted("Not applied: enter a temple first.");
         };
+#ifndef __ANDROID__
+        const auto mods_controls=[&] {
+            const QString root=GameFolder::Root()+QStringLiteral("/mods");
+            // Rescanned a few times a second at most; folders change rarely.
+            static std::vector<Mods::Mod> mods;
+            static double scanned=-10;
+            if(ImGui::GetTime()-scanned>1.0||ImGui::IsWindowAppearing()) {
+                mods=Mods::Scan(root);
+                scanned=ImGui::GetTime();
+            }
+            ImGui::TextWrapped("Changes apply the next time the game starts.");
+            if(!state.menu_only)
+                ImGui::TextWrapped("Return to the main menu and start the game again.");
+            ImGui::Separator();
+            if(mods.empty())ImGui::TextWrapped("No mods found. Put each mod into its own folder: mods / mod name / romfs");
+            for(auto& mod:mods) {
+                const auto name=mod.name.toStdString();
+                bool on=mod.enabled&&mod.Usable();
+                ImGui::BeginDisabled(!mod.Usable());
+                ImGui::PushID(name.c_str());
+                if(ImGui::Checkbox(name.c_str(),&on)) {
+                    if(Mods::SetEnabled(root,mod.name,on))mod.enabled=on;
+                    else state.status="Could not save the mod list";
+                }
+                ImGui::PopID();
+                ImGui::EndDisabled();
+                if(!mod.Usable()){ImGui::SameLine();ImGui::TextUnformatted("(no romfs folder)");}
+            }
+            ImGui::Separator();
+            if(ImGui::Button("Open mods folder"))PlayerSettings::open_mods.store(true);
+            help_text("Where two mods replace the same file, the one listed first wins. Mods installed in the user folder stay active and are not listed here.");
+        };
+#endif
         const auto restoration_controls=[&] {
             if(ImGui::Checkbox("Bombers don't approach automatically",&state.settings.disable_bomber_approach)) {
                 BomberApproach::disabled.store(state.settings.disable_bomber_approach);
@@ -1365,16 +1447,14 @@ void Overlay::Frame(unsigned width, unsigned height) {
         static const bool diagnostics_enabled =
             qEnvironmentVariable("DEKUI_DIAGNOSTICS") == QStringLiteral("1");
         {
-            static constexpr const char* pages[]={"General","Save States","Graphics","HUD","Difficulty",
-                "Restoration","QOL","Audio","Controls","Dekui Controls","About","Info","Diagnostics"};
             const float footer=38.f*ui_scale+ImGui::GetStyle().ItemSpacing.y;
             ImGui::BeginChild("pages",{180.f*ui_scale,-footer},
                 state.menu_only?ImGuiChildFlags_NavFlattened:ImGuiChildFlags_None);
             for(int i=0;i<int(std::size(pages));++i) {
 #ifdef __ANDROID__
-                if(i==1)continue;
+                if(i==SaveStatesPage||i==ModsPage)continue;
 #endif
-                if(i==12&&(!diagnostics_enabled||state.menu_only))continue;
+                if(i==DiagnosticsPage&&(!diagnostics_enabled||state.menu_only))continue;
                 if(Theme::NavItem(pages[i],state.page==i,ui_scale))state.page=i;
                 if(state.menu_only)state.nav.Entry(i,state.page==i);
             }
@@ -1532,12 +1612,14 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 audio_accuracy_controls();
                 int level=volume.load();
                 if(ImGui::SliderInt("Volume",&level,0,100,"%d%%"))set_volume.store(level);
+                sound_group_controls();
                 mute_music_control();
                 end_page();
             }
             if(begin_page("Controls")) {
                 text_controls();
                 if(ImGui::Button("Configure controller / keyboard"))PlayerSettings::controls.store(true);
+                controller_reset_control();
 #ifndef __ANDROID__
                 if(ImGui::Button("Fullscreen shortcut..."))PlayerSettings::fullscreen_shortcut.store(true);
                 if(ImGui::Button("Custom textures shortcut..."))PlayerSettings::textures_shortcut.store(true);
@@ -1587,16 +1669,17 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 ImGui::BulletText("DekUI by Thomas Gacquin turns Azahar into a one-screen Majora's Mask 3D.");
                 ImGui::BulletText("Project Restoration brings back features of the original game.");
                 ImGui::BulletText("Terminai is LooksLikeRegal's own version of DekUI.");
-                help_text("Free software under the GPL. Licenses and credits are on the About tab. Not affiliated with Nintendo.");
-                end_page();
-            }
-            if(begin_page("About")) {
-                ImGui::TextWrapped("Dekui uses Azahar and Project Restoration. It is not affiliated with Nintendo.");
+                ImGui::SeparatorText("Licenses");
+                ImGui::TextWrapped("Free software under the GPL. Not affiliated with Nintendo.");
 #ifndef __ANDROID__
                 if(ImGui::Button("Licenses and credits"))about.store(true);
 #endif
                 end_page();
             }
+            if(begin_page("Cheats")){cheats_controls();end_page();}
+#ifndef __ANDROID__
+            if(begin_page("Mods")){mods_controls();end_page();}
+#endif
             ImGui::EndChild();
         }
         const ImVec2 button{170.f*ui_scale,38.f*ui_scale};
@@ -3353,11 +3436,11 @@ bool Overlay::MenuGamepad(MenuKey key, bool down) {
         }
     }
     if (key == MenuKey::Previous || key == MenuKey::Next) {
-        constexpr int pages = 12; // Diagnostics is not offered without a game.
+        constexpr int count = DiagnosticsPage; // Diagnostics is not offered without a game.
         if (down && !inside) {
             if (nav.InContent() || nav.InNested()) nav.enter_content = true;
             else nav.focus_list = true;
-            state.page = (state.page + (key == MenuKey::Next ? 1 : pages - 1)) % pages;
+            state.page = (state.page + (key == MenuKey::Next ? 1 : count - 1)) % count;
             state.menu_events |= MenuMoved;
         }
         return true;
@@ -3367,6 +3450,10 @@ bool Overlay::MenuGamepad(MenuKey key, bool down) {
         ImGuiKey_GamepadFaceRight};
     ImGui::GetIO().AddKeyEvent(keys[static_cast<int>(key)], down);
     return true;
+}
+void Overlay::ShowModsPage() {
+    impl->page = ModsPage;
+    impl->nav.enter_content = true;
 }
 unsigned Overlay::TakeMenuEvents() {
     return std::exchange(impl->menu_events, 0u);
@@ -3409,5 +3496,8 @@ bool SettingsMenu::Gamepad(MenuKey key, bool down) {
 }
 unsigned SettingsMenu::TakeEvents() {
     return impl->overlay.TakeMenuEvents();
+}
+void SettingsMenu::ShowMods() {
+    impl->overlay.ShowModsPage();
 }
 } // namespace MM3D

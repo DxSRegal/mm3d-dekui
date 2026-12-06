@@ -1,7 +1,9 @@
 # Credits and licenses
 
-Dekui builds on the work of these projects and their contributors:
+Terminai is LooksLikeRegal's personal version of DekUI, modified since December 2026.
+It builds on the work of these projects and their contributors:
 
+- **[DekUI](https://github.com/tgacquin/mm3d-dekui)** by Thomas Gacquin — the one-screen version of Majora's Mask 3D that Terminai is based on.
 - **[Azahar](https://github.com/azahar-emu/azahar)** and its Citra/Lime3DS lineage — emulator foundation. The distributed source retains upstream copyright and license notices.
 - **[Project Restoration](https://github.com/leoetlino/project-restoration)** by leoetlino and contributors — gameplay changes and the compatible HD HUD patch. Bundled files include its GPL v2 license, source, dependency notices, and provenance under `resources/mm3d/project-restoration/`.
 - **[Project Restoration HD HUD](https://restoration.zora.re/hd-hud)** — required layout files used by setup. Their origin is recorded with the bundled files; the Restoration source license is not a claim of ownership over original game material.

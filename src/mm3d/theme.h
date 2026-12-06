@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cfloat>
 #include <cmath>
 #include <cstring>
@@ -22,8 +23,31 @@ struct Fonts {
     ImFont* body{};
     ImFont* heading{};
     ImFont* title{};
-    ImFont* place{}; // large, for the area name shown in the game
+    // The area name shown in the game: the same font baked at several sizes, so it can be
+    // drawn at its real size without scaling (scaling is what makes text soft).
+    static constexpr int PlaceCount = 7;
+    std::array<ImFont*, PlaceCount> place{};
+    std::array<float, PlaceCount> place_size{};
+    // The baked font closest to the wanted size, nullptr if none was loaded.
+    ImFont* PlaceFor(float wanted, float& baked) const {
+        ImFont* best{};
+        float best_gap = 1e9f;
+        for (int i = 0; i < PlaceCount; ++i) {
+            if (!place[i]) continue;
+            const float gap = std::abs(std::log(wanted / place_size[i]));
+            if (gap < best_gap) { best_gap = gap; best = place[i]; baked = place_size[i]; }
+        }
+        return best;
+    }
 };
+
+// Only what the area names need: basic Latin, German umlauts, ß, é and the middle dot.
+inline const ImWchar* PlaceRanges() {
+    static const ImWchar ranges[] = {0x0020, 0x007e, 0x00b7, 0x00b7, 0x00c4, 0x00c4, 0x00d6, 0x00d6,
+                                     0x00dc, 0x00dc, 0x00df, 0x00df, 0x00e4, 0x00e4, 0x00e9, 0x00e9,
+                                     0x00f6, 0x00f6, 0x00fc, 0x00fc, 0};
+    return ranges;
+}
 
 // Latin letters, punctuation and dots; the decorative font only has basic Latin.
 inline const ImWchar* Ranges() {
@@ -33,16 +57,16 @@ inline const ImWchar* Ranges() {
 
 // Either path may be null. Glyphs missing in the first font come from the fallback.
 inline Fonts LoadFonts(ImGuiIO& io, const char* font, const char* fallback) {
-    const auto load = [&](float size) -> ImFont* {
+    const auto load = [&](float size, const ImWchar* ranges = Ranges()) -> ImFont* {
         ImFont* result{};
         ImFontConfig config;
         config.OversampleH = 2;
         if (font)
-            result = io.Fonts->AddFontFromFileTTF(font, size, &config, Ranges());
+            result = io.Fonts->AddFontFromFileTTF(font, size, &config, ranges);
         if (fallback) {
             ImFontConfig extra = config;
             extra.MergeMode = result != nullptr;
-            ImFont* added = io.Fonts->AddFontFromFileTTF(fallback, size, &extra, Ranges());
+            ImFont* added = io.Fonts->AddFontFromFileTTF(fallback, size, &extra, ranges);
             if (!result)
                 result = added;
         } else if (result) {
@@ -62,7 +86,11 @@ inline Fonts LoadFonts(ImGuiIO& io, const char* font, const char* fallback) {
     fonts.body = load(19.f);
     fonts.heading = load(24.f);
     fonts.title = load(34.f);
-    fonts.place = load(64.f);
+    constexpr float place_sizes[Fonts::PlaceCount] = {36.f, 48.f, 62.f, 80.f, 104.f, 136.f, 180.f};
+    for (int i = 0; i < Fonts::PlaceCount; ++i) {
+        fonts.place_size[i] = place_sizes[i];
+        fonts.place[i] = load(place_sizes[i], PlaceRanges());
+    }
     return fonts;
 }
 

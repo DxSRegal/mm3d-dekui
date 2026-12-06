@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFontDatabase>
 #include <QFontMetricsF>
+#include <QImage>
 #include <QKeyEvent>
 #include <QMediaPlayer>
 #include <QMouseEvent>
@@ -428,9 +429,50 @@ private:
         painter.drawImage(target, logo);
     }
 
+    static double GlowPad(double s) {
+        return 14 * s;
+    }
+    // A soft blue glow of the entry's text, made once per size: the text is drawn small and
+    // stretched back with smooth filtering. The sharp text itself is drawn on top, untouched.
+    const QImage& Glow(int index, const QFont& font, const QString& label, double ratio) {
+        const double s = Scale();
+        const QSize key(int(s * 1000), int(ratio * 100));
+        auto& cache = glow_cache[index];
+        if (!cache.isNull() && glow_key[index] == key)
+            return cache;
+        const QFontMetricsF metrics(font);
+        const double pad = GlowPad(s);
+        const QSizeF logical(metrics.horizontalAdvance(label) + 2 * pad, metrics.height() + 2 * pad);
+        const QSize device(int(std::ceil(logical.width() * ratio)), int(std::ceil(logical.height() * ratio)));
+        QImage text(device, QImage::Format_ARGB32_Premultiplied);
+        text.fill(Qt::transparent);
+        {
+            QPainter p(&text);
+            p.setRenderHint(QPainter::TextAntialiasing);
+            p.scale(ratio, ratio);
+            p.setFont(font);
+            p.setPen(QColor(120, 160, 255));
+            p.drawText(QPointF(pad, pad + metrics.ascent()), label);
+        }
+        const QSize small(std::max(1, device.width() / 6), std::max(1, device.height() / 6));
+        QImage soft = text.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                          .scaled(device, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        // The blur is weak where the text is thin; boost it a little.
+        QImage glow(device, QImage::Format_ARGB32_Premultiplied);
+        glow.fill(Qt::transparent);
+        {
+            QPainter p(&glow);
+            p.setCompositionMode(QPainter::CompositionMode_Plus);
+            p.drawImage(0, 0, soft);
+            p.drawImage(0, 0, soft);
+        }
+        glow.setDevicePixelRatio(ratio);
+        glow_key[index] = key;
+        cache = std::move(glow);
+        return cache;
+    }
     void PaintMenu(QPainter& painter) {
         const double s = Scale();
-        constexpr double quarter = 0.7853981633974483;
         const QFont font = MenuFont();
         const QFontMetricsF metrics(font);
         painter.setFont(font);
@@ -438,18 +480,16 @@ private:
             const QRectF r = EntryRect(i);
             const QString label = QString::fromLatin1(Labels[i]);
             const double h = std::clamp(highlight[i], 0.0, 1.0);
-            // The caps, not the line, sit on the middle of the entry.
-            const QPointF origin(r.left(), r.center().y() + metrics.capHeight() / 2);
+            // The caps, not the line, sit on the middle of the entry. The origin lies on whole
+            // device pixels, otherwise the text is resampled and looks soft.
+            const double ratio = devicePixelRatioF();
+            const QPointF origin(std::round(r.left() * ratio) / ratio,
+                                 std::round((r.center().y() + metrics.capHeight() / 2) * ratio) / ratio);
             if (h > 0.02) {
-                static constexpr double radii[] = {2.5, 5.0};
-                static constexpr int alphas[] = {46, 22};
-                for (int k = 0; k < 2; ++k) {
-                    painter.setPen(QColor(120, 160, 255, int(alphas[k] * h)));
-                    for (int a = 0; a < 8; ++a)
-                        painter.drawText(origin + QPointF(std::cos(a * quarter),
-                                                          std::sin(a * quarter)) * radii[k] * s,
-                                         label);
-                }
+                const QImage& glow = Glow(i, font, label, ratio);
+                painter.setOpacity(0.85 * h);
+                painter.drawImage(origin - QPointF(GlowPad(s), GlowPad(s) + metrics.ascent()) , glow);
+                painter.setOpacity(1.0);
             }
             const auto mix = [h](int from, int to) { return int(from + (to - from) * h); };
             painter.setPen(QColor(mix(150, 255), mix(160, 246), mix(200, 215)));
@@ -684,6 +724,8 @@ private:
     QString version;
     QElapsedTimer fade, anim_clock, left_clock;
     std::array<double, 4> highlight{};
+    std::array<QImage, 4> glow_cache{};
+    std::array<QSize, 4> glow_key{};
     double arrow_x{0}, arrow_y{0}, arrow_alpha{0};
     int selected{0}, pressed{-1}, discord{-1}, hovered{-1}, fade_length{0};
     int sound_button{-1}, left_button{-1};

@@ -433,6 +433,7 @@ struct Overlay::Impl {
     unsigned menu_events{};
     ImGuiID last_hovered{}, last_focused{}, sound_id{}, left_id{};
     double sound_time{-1.0}, left_time{-1.0};
+    ImVec2 last_mouse{-1.f, -1.f};
     int notice{};
     double notice_until{};
     int page{};
@@ -764,21 +765,23 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 const double visible=t<fade_in?ease(t/fade_in):t<fade_in+hold?1.0:1.0-ease((t-fade_in-hold)/fade_out);
                 const double line=ease(t/(fade_in+0.6));
                 const float h=float(height);
-                const float text_size=h*62.f/1080.f;
-                ImFont* font=state.fonts.place?state.fonts.place:ImGui::GetFont();
-                const float x=float(width)*90.f/1920.f+float(-26.0*(1-ease(t/fade_in)))*h/1080.f;
-                const float y=h*50.f/1080.f;
+                const float wanted=h*62.f/1080.f;
+                // Drawn at the size it was baked at (or the closest one), so every pixel stays sharp.
+                float text_size=wanted;
+                ImFont* font=state.fonts.PlaceFor(wanted,text_size);
+                if(!font){font=ImGui::GetFont();text_size=wanted;}
+                const float x=std::round(float(width)*90.f/1920.f+float(-26.0*(1-ease(t/fade_in)))*h/1080.f);
+                // Below the hearts and the magic bar, above the game's own banner.
+                const float y=std::round(h*0.195f);
                 const auto size=font->CalcTextSizeA(text_size,FLT_MAX,0,state.location_name.c_str());
                 const int a=int(255*visible);
                 // A faint shade keeps the name readable on bright scenes.
-                draw->AddRectFilledMultiColor({0,0},{float(width)*.6f,y+size.y*2.2f},
+                draw->AddRectFilledMultiColor({0,y-size.y*.8f},{float(width)*.6f,y+size.y*1.9f},
                     IM_COL32(0,0,0,int(95*visible)),IM_COL32(0,0,0,0),IM_COL32(0,0,0,0),IM_COL32(0,0,0,int(95*visible)));
-                const float glow=text_size*.05f;
-                for(const ImVec2 offset:{ImVec2{-glow,0},ImVec2{glow,0},ImVec2{0,-glow},ImVec2{0,glow}})
-                    draw->AddText(font,text_size,{x+offset.x,y+offset.y},IM_COL32(255,238,200,int(60*visible)),state.location_name.c_str());
-                draw->AddText(font,text_size,{x+glow*.6f,y+glow*.6f},IM_COL32(0,0,0,int(110*visible)),state.location_name.c_str());
+                const float shadow=std::max(1.f,std::round(h*2.f/1080.f));
+                draw->AddText(font,text_size,{x+shadow,y+shadow},IM_COL32(0,0,0,int(140*visible)),state.location_name.c_str());
                 draw->AddText(font,text_size,{x,y},IM_COL32(236,227,208,a),state.location_name.c_str());
-                const float line_y=y+size.y+h*8.f/1080.f;
+                const float line_y=std::round(y+size.y+h*8.f/1080.f);
                 draw->AddRectFilled({x,line_y},{x+size.x*float(line),line_y+std::max(2.f,h*3.f/1080.f)},
                     IM_COL32(236,227,208,int(200*visible)));
             }
@@ -3454,14 +3457,17 @@ const ImDrawData* Overlay::DrawMenu(unsigned width, unsigned height) {
     Frame(width, height);
     auto& state = *impl;
     const ImGuiContext& g = *state.context;
+    // A sound only comes from the mouse really moving onto another widget. Widgets sliding or
+    // scrolling under a resting cursor stay silent. Coming back to the same widget within a
+    // second is silent too, and two sounds are at least 0.25 s apart.
+    const bool mouse_moved = g.IO.MousePos.x != state.last_mouse.x || g.IO.MousePos.y != state.last_mouse.y;
+    state.last_mouse = g.IO.MousePos;
     if (g.HoveredId != state.last_hovered) {
-        // One sound per widget: coming back within half a second stays silent, and two
-        // sounds are at least a tenth of a second apart.
         if (state.last_hovered) { state.left_id = state.last_hovered; state.left_time = g.Time; }
-        if (g.HoveredId) {
+        if (g.HoveredId && mouse_moved) {
             const bool again = g.HoveredId == state.sound_id && g.HoveredId == state.left_id &&
-                               g.Time - state.left_time < 0.5;
-            if (!again && g.Time - state.sound_time >= 0.1) {
+                               g.Time - state.left_time < 1.0;
+            if (!again && g.Time - state.sound_time >= 0.25) {
                 state.menu_events |= MenuMoved;
                 state.sound_id = g.HoveredId;
                 state.sound_time = g.Time;

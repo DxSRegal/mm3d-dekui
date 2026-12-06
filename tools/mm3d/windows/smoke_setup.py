@@ -10,10 +10,10 @@ import zipfile
 def check(package):
     if os.name != 'nt':
         raise RuntimeError('Packaged Windows runtime smoke check must run on Windows')
-    with tempfile.TemporaryDirectory(prefix='Dekui setup smoke ') as tmp:
+    with tempfile.TemporaryDirectory(prefix='Terminai setup smoke ') as tmp:
         with zipfile.ZipFile(package) as archive:
             archive.extractall(tmp)
-        root = Path(tmp) / 'dekui'
+        root = Path(tmp) / 'Terminai'
         python = root / 'runtime/python/python.exe'
         env = os.environ.copy()
         env['PATH'] = str(Path(os.environ['SystemRoot']) / 'System32')

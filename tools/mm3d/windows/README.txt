@@ -1,6 +1,6 @@
-Dekui for Windows x64
+Terminai for Windows x64
 
-Extract the entire ZIP into a writable location. Open the dekui folder, then
+Extract the entire ZIP into a writable location. Open the Terminai folder, then
 run Terminai.exe.
 Keep its DLLs, plugins, tools, resources, and runtime folders together.
 Windows 10/11 x64 and a Vulkan-capable graphics driver are required.
@@ -20,7 +20,7 @@ Press F1 for General, Graphics, HUD, Difficulty, Restoration, QOL, Audio,
 Controls and About. Fresh setups start at 4x resolution; existing settings
 are preserved.
 Game touchscreen input is disabled.
-Updating: close Dekui and back up the entire user/ folder. Extract the new
+Updating: close Terminai and back up the entire user/ folder. Extract the new
 release into a separate writable folder, then copy user/ and your game beside
 the new application.
 Launch the new version. Saves, preferences, textures and unrelated mods are preserved.
@@ -32,5 +32,5 @@ Source and licenses accompany the download. Report errors without sharing ROMs,
 keys or saves.
 
 Optional custom textures: use F1 > Graphics > Open texture folder, install a
-compatible pack, enable Use custom textures, then restart Dekui. The folder is
+compatible pack, enable Use custom textures, then restart Terminai. The folder is
 user/load/textures/0004000000125500/. Texture packs are not included.

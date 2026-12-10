@@ -4,6 +4,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <mutex>
 #include <limits>
 #include <stdexcept>
@@ -28,7 +29,6 @@
 #include "common/android_utils.h"
 #endif
 #ifndef __ANDROID__
-#include "mm3d/hold_gif.h"
 #endif
 #include "mm3d/menu_nav.h"
 #include "mm3d/diagnostics.h"
@@ -444,7 +444,6 @@ struct Overlay::Impl {
     int page{};
     MenuNav nav;
 #ifndef __ANDROID__
-    HoldGif hold_gif;
 #endif
     Theme::Fonts fonts;
     vk::RenderPass renderpass;
@@ -558,7 +557,6 @@ Overlay::Overlay(const Vulkan::Instance& instance, vk::Format format, unsigned i
         .addressModeV = vk::SamplerAddressMode::eClampToEdge,
         .addressModeW = vk::SamplerAddressMode::eClampToEdge});
 #ifndef __ANDROID__
-    state.hold_gif.Load(*ImGui::GetIO().Fonts);
 #endif
     ImGui_ImplVulkan_CreateFontsTexture();
     LoadState(state);
@@ -801,53 +799,83 @@ void Overlay::Frame(unsigned width, unsigned height) {
             draw->AddText(ImGui::GetFont(),font_size,pos,IM_COL32(255,233,184,255),label.c_str());
         }
         if(const float hold=PlayerSettings::exit_hold.load();hold>0) {
-            // From top to bottom: the animation, the bar it runs along, and what will happen.
+            // A thin white line that fills while the key is held. No box, in the style of the menu.
             const bool closing=PlayerSettings::exit_quits.load();
-            const char* label=closing?"Hold to close Terminai - unsaved progress will be lost"
-                                     :"Hold to return to the main menu - unsaved progress will be lost";
-            const float label_size=15.f*scale;
-            const auto size=ImGui::GetFont()->CalcTextSizeA(label_size,FLT_MAX,0,label);
-            const float inner=std::max(size.x,340.f*scale),bar_height=12.f*scale,gap=6.f*scale;
-            const float edge=9.f*scale;
-            float gif_height=0,gif_width=0;
-            if(!state.hold_gif.Empty()) {
-                gif_height=56.f*scale;
-                gif_width=gif_height*state.hold_gif.Aspect();
-                if(gif_width>inner/4) {
-                    gif_width=inner/4;
-                    gif_height=gif_width/state.hold_gif.Aspect();
+            const char* label=closing?"Hold to close Terminai":"Hold to return to the main menu";
+            const float h=float(height),w=float(width);
+            const float u=std::clamp(h/1080.f,.6f,3.f);
+            const float progress=std::clamp(hold,0.f,1.f);
+            const float fade=std::clamp(hold*8.f,0.f,1.f);
+            const auto alpha=[fade](float a){return int(std::clamp(a*fade,0.f,1.f)*255.f);};
+            // A soft shade towards the bottom keeps the line readable on bright scenes.
+            constexpr float shade[5]={0.f,.068f,.205f,.391f,.62f};
+            for(int i=0;i<4;++i) {
+                const float y0=h*(.62f+.38f*float(i)/4.f),y1=h*(.62f+.38f*float(i+1)/4.f);
+                const ImU32 top=IM_COL32(0,0,0,alpha(shade[i])),bottom=IM_COL32(0,0,0,alpha(shade[i+1]));
+                draw->AddRectFilledMultiColor({0,y0},{w,y1},top,top,bottom,bottom);
+            }
+            const float bar_w=440.f*u,cx=w*.5f,y=h-150.f*u;
+            const float left=cx-bar_w/2,right=cx+bar_w/2;
+            const float thin=std::max(1.5f,2.8f*u),thick=thin*1.5f;
+            // The track fades out towards both ends.
+            const float ramp=bar_w*.14f;
+            const ImU32 clear=IM_COL32(255,255,255,0),track=IM_COL32(255,255,255,alpha(.34f));
+            draw->AddRectFilledMultiColor({left,y-thin/2},{left+ramp,y+thin/2},clear,track,track,clear);
+            draw->AddRectFilled({left+ramp,y-thin/2},{right-ramp,y+thin/2},track);
+            draw->AddRectFilledMultiColor({right-ramp,y-thin/2},{right,y+thin/2},track,clear,clear,track);
+            const float dia=7.f*u;
+            const float tip=left+bar_w*progress;
+            if(progress>0.f) {
+                for(int i=0;i<3;++i) {
+                    const float g=thick*(2.2f+2.2f*float(i));
+                    draw->AddRectFilled({left,y-g/2},{tip,y+g/2},
+                        IM_COL32(255,248,238,alpha(.10f/float(i+1))),g/2);
                 }
+                const float lead=std::min(tip-left,bar_w*.06f);
+                const ImU32 soft=IM_COL32(228,232,236,0),from=IM_COL32(228,232,236,alpha(1.f)),
+                    to=IM_COL32(255,255,255,alpha(1.f));
+                draw->AddRectFilledMultiColor({left,y-thick/2},{left+lead,y+thick/2},soft,from,from,soft);
+                draw->AddRectFilledMultiColor({left+lead,y-thick/2},{tip,y+thick/2},from,to,to,from);
+                draw->AddCircleFilled({tip,y},dia*2.4f,IM_COL32(255,250,240,alpha(.10f)));
+                draw->AddCircleFilled({tip,y},dia*1.5f,IM_COL32(255,250,240,alpha(.16f)));
+                draw->AddQuadFilled({tip,y-dia},{tip+dia,y},{tip,y+dia},{tip-dia,y},
+                    IM_COL32(255,255,255,alpha(1.f)));
             }
-            const float left=(float(width)-inner)/2;
-            const float text_top=float(height)-margin-edge-size.y;
-            const float bar_top=text_top-gap-bar_height;
-            const float gif_top=bar_top-gif_height-(gif_height>0?3.f*scale:0.f);
-            const ImVec2 box_min{left-edge,gif_top-edge},box_max{left+inner+edge,text_top+size.y+edge};
-            draw->AddRectFilled(box_min,box_max,IM_COL32(8,9,22,215),10.f*scale);
-            draw->AddRect(box_min,box_max,IM_COL32(111,134,232,150),10.f*scale,0,1.5f*scale);
-            const float progress=std::clamp(hold,0.f,1.f),radius=bar_height/2;
-            const ImVec2 track_min{left,bar_top},track_max{left+inner,bar_top+bar_height};
-            draw->AddRectFilled(track_min,track_max,IM_COL32(34,38,74,255),radius);
-            // A rounded fill that glows towards its tip.
-            const float tip=left+std::max(bar_height,inner*progress);
-            if(progress>0) {
-                draw->AddRectFilled({left,bar_top-2.f*scale},{tip+2.f*scale,bar_top+bar_height+2.f*scale},
-                    IM_COL32(255,106,42,60),radius+2.f*scale);
-                draw->AddRectFilled(track_min,{tip,bar_top+bar_height},IM_COL32(226,66,34,255),radius);
-                draw->AddRectFilled({left+radius,bar_top+2.f*scale},{std::max(left+radius,tip-radius),bar_top+bar_height*.45f},
-                    IM_COL32(255,196,96,150),2.f*scale);
-                const ImVec2 centre{tip-radius,bar_top+radius};
-                draw->AddCircleFilled(centre,radius*1.5f,IM_COL32(255,178,62,90));
-                draw->AddCircleFilled(centre,radius*.8f,IM_COL32(255,233,184,255));
+            // A small curl at each end.
+            const auto curl=[&](float x,float dir) {
+                const float radius=15.f*u,cxx=x+dir*1.5f*radius,cyy=y-radius;
+                std::array<ImVec2,61> points;
+                points[0]={x,y};
+                for(int k=0;k<60;++k) {
+                    const float f=float(k)/59.f,phase=(90.f-f*265.f)*3.14159265f/180.f;
+                    const float r=radius*(1.f-.55f*f);
+                    points[std::size_t(k)+1]={cxx+dir*r*std::cos(phase),cyy+r*std::sin(phase)};
+                }
+                draw->AddPolyline(points.data(),int(points.size()),IM_COL32(255,255,255,alpha(.75f)),
+                    ImDrawFlags_None,std::max(1.2f,1.6f*u));
+                const float d=3.2f*u;
+                draw->AddQuadFilled({x,y-d},{x+d,y},{x,y+d},{x-d,y},IM_COL32(255,255,255,alpha(.75f)));
+            };
+            curl(left,-1.f);
+            curl(right,1.f);
+            // The label in the menu's font, letter by letter so it can be spaced out.
+            const float wanted=24.f*u;
+            float baked=wanted;
+            ImFont* font=state.fonts.PlaceFor(wanted,baked);
+            if(!font)
+                font=ImGui::GetFont();
+            const float spacing=2.f*u;
+            const std::size_t length=std::strlen(label);
+            float total=-spacing;
+            for(std::size_t i=0;i<length;++i)
+                total+=font->CalcTextSizeA(wanted,FLT_MAX,0,label+i,label+i+1).x+spacing;
+            float x=std::round(cx-total/2);
+            const float text_y=std::round(y+22.f*u);
+            for(std::size_t i=0;i<length;++i) {
+                draw->AddText(font,wanted,{x+1.5f*u,text_y+1.5f*u},IM_COL32(0,0,0,alpha(.59f)),label+i,label+i+1);
+                draw->AddText(font,wanted,{x,text_y},IM_COL32(255,255,255,alpha(1.f)),label+i,label+i+1);
+                x+=font->CalcTextSizeA(wanted,FLT_MAX,0,label+i,label+i+1).x+spacing;
             }
-            draw->AddRect(track_min,track_max,IM_COL32(120,132,200,170),radius,0,1.f*scale);
-            if(gif_height>0) {
-                const float x=left+(inner-gif_width)*progress;
-                state.hold_gif.Draw(*draw,ImGui::GetIO().Fonts->TexID,now,
-                    {x,gif_top},{x+gif_width,gif_top+gif_height});
-            }
-            draw->AddText(ImGui::GetFont(),label_size,{(float(width)-size.x)/2,text_top},
-                IM_COL32(222,228,255,255),label);
         }
     }
 #endif

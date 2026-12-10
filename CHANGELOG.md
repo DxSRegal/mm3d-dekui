@@ -4,6 +4,7 @@
 - The Mods window opens on its own from the main menu; the Mods tab is gone from Settings.
 - Area name below the hearts and magic meter when entering an area (QOL switch); it follows the HUD settings and is drawn sharp.
 - Hover sounds play once per entry.
+- Hold-to-leave (Esc / Shift+Esc) is now a thin white line with small curled ends, a soft shade at the bottom and a short label in Hylia. The box and the animation along the bar are gone.
 - The Bombers' code display is off by default.
 - Pause key (default F3) for the game; pause, fullscreen and custom textures keys can be changed, saved and reset in Controls and Terminai Controls. F1, F10 and Esc stay fixed.
 - Info page: **Save file list** writes only the game's file names into `romfs-file-list.txt`.

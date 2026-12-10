@@ -1,6 +1,6 @@
 ## Terminai (December 2026)
 
-- Main menu is now a text menu on the right; the selection arrow only appears on the entry under the mouse and glides between entries (arrow image: `theme\menu`).
+- Main menu is now a text menu on the right; the selection arrow only appears on the entry under the mouse and glides between entries (arrow image: `theme\menu`). New look: smaller Hylia text, a fine gold line under the chosen entry and a soft glow behind sharp text. A logo that is only white shapes (`theme\logo.png`) is tinted warm and gets a faint glow.
 - The Mods window opens on its own from the main menu; the Mods tab is gone from Settings.
 - Area name below the hearts and magic meter when entering an area (QOL switch); it follows the HUD settings and is drawn sharp.
 - Hover sounds play once per entry.

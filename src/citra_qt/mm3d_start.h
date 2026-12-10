@@ -6,6 +6,8 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <vector>
+#include <QColor>
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -33,6 +35,7 @@
 #include "common/logging/log.h"
 #include "core/core.h"
 #include "core/hle/service/cfg/cfg.h"
+#include "mm3d/blur.h"
 #include "mm3d/diagnostics.h"
 #include "mm3d/discord_area.h"
 #include "mm3d/player_settings.h"
@@ -107,15 +110,22 @@ protected:
             painter.drawImage(QPoint(0, 0), menu_image);
             return;
         }
+        // The right side is calmed down so logo and menu read well; the mask stays on the left.
+        QLinearGradient shade(width() * 1150.0 / 1920.0, 0, width(), 0);
+        shade.setColorAt(0, QColor(2, 3, 14, 0));
+        shade.setColorAt(1, QColor(2, 3, 14, 185));
+        painter.fillRect(QRectF(width() * 1150.0 / 1920.0, 0, width() * 770.0 / 1920.0, height()),
+                         shade);
         PaintLogo(painter);
         PaintMenu(painter);
         const double s = Scale();
         QFont font(family);
-        font.setPixelSize(std::max(10, int(17 * s)));
+        font.setPixelSize(std::max(10, int(22 * s)));
+        font.setLetterSpacing(QFont::AbsoluteSpacing, 2 * s);
         painter.setFont(font);
-        painter.setPen(QColor(110, 125, 200));
-        painter.drawText(QRectF(0, 0, width() - 48 * s, height() - 24 * s),
-                         Qt::AlignRight | Qt::AlignBottom, version);
+        painter.setPen(QColor(110, 125, 200, 230));
+        const double version_width = QFontMetricsF(font).horizontalAdvance(version) - 2 * s;
+        painter.drawText(QPointF(width() - 150 * s - version_width, height() - 60 * s), version);
         if (leaving && fade_length > 0) {
             const double progress = std::min(1.0, double(fade.elapsed()) / fade_length);
             painter.fillRect(rect(), QColor(0, 0, 0, int(255 * progress)));
@@ -253,12 +263,70 @@ private:
             family = families.front();
     }
 
+    // True for a logo that is only white shapes on a transparent background.
+    static bool IsWhite(const QImage& image) {
+        long opaque = 0, bright = 0;
+        for (int y = 0; y < image.height(); y += 3) {
+            const auto* line = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+            for (int x = 0; x < image.width(); x += 3) {
+                if (qAlpha(line[x]) < 128)
+                    continue;
+                ++opaque;
+                const QColor c = QColor::fromRgba(qUnpremultiply(line[x]));
+                if (std::min({c.red(), c.green(), c.blue()}) >= 225)
+                    ++bright;
+            }
+        }
+        return opaque > 0 && bright * 100 >= opaque * 97;
+    }
+    // A soft, tinted glow made from the shape of an image: its alpha is blurred.
+    static QImage SoftGlow(const QImage& shape, double sigma, double gain, const QColor& color) {
+        const QImage src = shape.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        std::vector<float> alpha(std::size_t(src.width()) * src.height());
+        for (int y = 0; y < src.height(); ++y) {
+            const auto* line = reinterpret_cast<const QRgb*>(src.constScanLine(y));
+            for (int x = 0; x < src.width(); ++x)
+                alpha[std::size_t(y) * src.width() + x] = qAlpha(line[x]) / 255.f;
+        }
+        MM3D::GaussianBlur(alpha, src.width(), src.height(), float(sigma));
+        QImage out(src.size(), QImage::Format_ARGB32_Premultiplied);
+        for (int y = 0; y < out.height(); ++y) {
+            auto* line = reinterpret_cast<QRgb*>(out.scanLine(y));
+            for (int x = 0; x < out.width(); ++x) {
+                const float a = std::clamp(alpha[std::size_t(y) * out.width() + x] * float(gain), 0.f, 1.f);
+                line[x] = qPremultiply(qRgba(color.red(), color.green(), color.blue(), int(a * 255 + .5f)));
+            }
+        }
+        return out;
+    }
+
     void LoadLogo() {
         const auto file = FirstFile("logo", {QStringLiteral("*.png"), QStringLiteral("*.webp"),
                                              QStringLiteral("*.jpg"), QStringLiteral("*.jpeg")});
         if (file.isEmpty() || !logo.load(file))
             return;
         logo = logo.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        if (IsWhite(logo)) {
+            // A plain white logo is tinted warm like the menu text and gets a faint soft glow
+            // behind it. The logo itself is drawn unchanged on top, so its edges stay sharp.
+            logo_white = true;
+            if (logo.width() > 900)
+                logo = logo.scaledToWidth(900, Qt::SmoothTransformation);
+            QPainter tint(&logo);
+            tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
+            tint.fillRect(logo.rect(), QColor(255, 244, 214));
+            tint.end();
+            const int pad = logo.width() / 7;
+            QImage padded(logo.width() + pad * 2, logo.height() + pad * 2,
+                          QImage::Format_ARGB32_Premultiplied);
+            padded.fill(Qt::transparent);
+            {
+                QPainter painter(&padded);
+                painter.drawImage(pad, pad, logo);
+            }
+            glow = SoftGlow(padded, 14.0 / 330.0 * logo.width(), 0.32, QColor(150, 175, 255));
+            return;
+        }
         if (logo.width() > 1760)
             logo = logo.scaledToWidth(1760, Qt::SmoothTransformation);
         // A soft light halo keeps dark lettering readable on the dark background.
@@ -333,40 +401,46 @@ private:
         player->play();
     }
 
+    // All sizes are written for a 1920 x 1080 window and scale with it.
     double Scale() const {
-        return std::min(width() / 1536.0, height() / 863.0);
+        return std::min(width() / 1920.0, height() / 1080.0);
     }
     static constexpr const char* Labels[] = {"Start Game", "Settings", "Mods", "Quit"};
     QFont MenuFont() const {
         QFont font(family);
-        font.setPixelSize(std::max(10, int(30 * Scale())));
+        font.setPixelSize(std::max(10, int(std::lround(34 * Scale()))));
+        font.setLetterSpacing(QFont::AbsoluteSpacing, 3 * Scale());
+        font.setHintingPreference(QFont::PreferNoHinting);
         return font;
     }
-    // The text of one entry, right aligned below the logo.
+    // The text of one entry, right aligned below the logo. Its middle is the middle of the
+    // capital letters; the baseline lies cap height / 2 below it.
     QRectF EntryRect(int index) const {
         const double s = Scale();
         const QFontMetricsF metrics(MenuFont());
-        const double text = metrics.horizontalAdvance(QString::fromLatin1(Labels[index]));
-        const double right = width() - 56 * s;
-        const double middle = height() / 2.0 + (58 + index * 52) * s;
+        // The spacing after the last letter is not part of the visible text.
+        const double text =
+            metrics.horizontalAdvance(QString::fromLatin1(Labels[index])) - 3 * s;
+        const double right = width() - 150 * s;
+        const double middle = (600 + index * 64) * s - metrics.capHeight() / 2;
         return QRectF(right - text, middle - 22 * s, text, 44 * s);
     }
     int ButtonAt(const QPointF& point) const {
         const double s = Scale();
         for (int i = 0; i < Buttons; ++i)
-            if (EntryRect(i).adjusted(-60 * s, -4 * s, 30 * s, 4 * s).contains(point))
+            if (EntryRect(i).adjusted(-70 * s, -10 * s, 30 * s, 10 * s).contains(point))
                 return i;
         return -1;
     }
     QSizeF ArrowSize() const {
-        const double height_ = 22 * Scale();
-        const double ratio = arrow.isNull() ? 0.55 : double(arrow.width()) / arrow.height();
+        const double height_ = 20 * Scale();
+        const double ratio = arrow.isNull() ? 0.7 : double(arrow.width()) / arrow.height();
         return QSizeF(height_ * ratio, height_);
     }
     QPointF ArrowTarget(int index) const {
         const QRectF r = EntryRect(index);
         const QSizeF size = ArrowSize();
-        return QPointF(r.left() - 14 * Scale() - size.width(), r.center().y() - size.height() / 2);
+        return QPointF(r.left() - 16 * Scale() - size.width(), r.center().y() - size.height() / 2);
     }
     // Moves the arrow and the highlights a little closer to where they belong.
     bool AnimateMenu() {
@@ -418,6 +492,14 @@ private:
         if (logo.isNull())
             return;
         const double s = Scale();
+        if (logo_white) {
+            const QSizeF size = QSizeF(logo.size()).scaled(QSizeF(330 * s, 260 * s), Qt::KeepAspectRatio);
+            const QRectF target(width() - 140 * s - size.width(), 70 * s, size.width(), size.height());
+            const double pad = size.width() / 7;
+            painter.drawImage(target.adjusted(-pad, -pad, pad, pad), glow);
+            painter.drawImage(target, logo);
+            return;
+        }
         const QSizeF box(300 * s, 180 * s);
         const QSizeF size = QSizeF(logo.size()).scaled(box, Qt::KeepAspectRatio);
         const QRectF target(width() - 48 * s - size.width(), 40 * s, size.width(), size.height());
@@ -430,10 +512,10 @@ private:
     }
 
     static double GlowPad(double s) {
-        return 14 * s;
+        return 24 * s;
     }
-    // A soft blue glow of the entry's text, made once per size: the text is drawn small and
-    // stretched back with smooth filtering. The sharp text itself is drawn on top, untouched.
+    // A soft glow behind the text of one entry, made once per size. The sharp text is drawn on
+    // top of it, never moved or repeated, so its edges stay clean.
     const QImage& Glow(int index, const QFont& font, const QString& label, double ratio) {
         const double s = Scale();
         const QSize key(int(s * 1000), int(ratio * 100));
@@ -451,21 +533,10 @@ private:
             p.setRenderHint(QPainter::TextAntialiasing);
             p.scale(ratio, ratio);
             p.setFont(font);
-            p.setPen(QColor(120, 160, 255));
+            p.setPen(Qt::white);
             p.drawText(QPointF(pad, pad + metrics.ascent()), label);
         }
-        const QSize small(std::max(1, device.width() / 6), std::max(1, device.height() / 6));
-        QImage soft = text.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
-                          .scaled(device, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        // The blur is weak where the text is thin; boost it a little.
-        QImage glow(device, QImage::Format_ARGB32_Premultiplied);
-        glow.fill(Qt::transparent);
-        {
-            QPainter p(&glow);
-            p.setCompositionMode(QPainter::CompositionMode_Plus);
-            p.drawImage(0, 0, soft);
-            p.drawImage(0, 0, soft);
-        }
+        QImage glow = SoftGlow(text, 7 * s * ratio, 0.75, QColor(255, 246, 215));
         glow.setDevicePixelRatio(ratio);
         glow_key[index] = key;
         cache = std::move(glow);
@@ -476,23 +547,32 @@ private:
         const QFont font = MenuFont();
         const QFontMetricsF metrics(font);
         painter.setFont(font);
+        const double ratio = devicePixelRatioF();
         for (int i = 0; i < Buttons; ++i) {
             const QRectF r = EntryRect(i);
             const QString label = QString::fromLatin1(Labels[i]);
             const double h = std::clamp(highlight[i], 0.0, 1.0);
-            // The caps, not the line, sit on the middle of the entry. The origin lies on whole
-            // device pixels, otherwise the text is resampled and looks soft.
-            const double ratio = devicePixelRatioF();
+            // The origin lies on whole device pixels, otherwise the text is resampled and soft.
             const QPointF origin(std::round(r.left() * ratio) / ratio,
                                  std::round((r.center().y() + metrics.capHeight() / 2) * ratio) / ratio);
             if (h > 0.02) {
                 const QImage& glow = Glow(i, font, label, ratio);
-                painter.setOpacity(0.85 * h);
-                painter.drawImage(origin - QPointF(GlowPad(s), GlowPad(s) + metrics.ascent()) , glow);
+                painter.setOpacity(h);
+                painter.drawImage(origin - QPointF(GlowPad(s), GlowPad(s) + metrics.ascent()), glow);
+                // A fine gold line under the chosen entry, strongest at the right end.
+                const double x1 = r.right() + 4 * s, x0 = r.left() - 70 * s;
+                const double y = std::round((origin.y() + 14 * s) * ratio) / ratio;
+                QLinearGradient line(x0, 0, x1, 0);
+                line.setColorAt(0.00, QColor(255, 236, 190, 0));
+                line.setColorAt(0.25, QColor(255, 236, 190, 39));
+                line.setColorAt(0.50, QColor(255, 236, 190, 95));
+                line.setColorAt(0.75, QColor(255, 236, 190, 162));
+                line.setColorAt(1.00, QColor(255, 236, 190, 235));
+                painter.fillRect(QRectF(x0, y, x1 - x0, std::max(1.0 / ratio, s)), line);
                 painter.setOpacity(1.0);
             }
             const auto mix = [h](int from, int to) { return int(from + (to - from) * h); };
-            painter.setPen(QColor(mix(150, 255), mix(160, 246), mix(200, 215)));
+            painter.setPen(QColor(mix(160, 255), mix(172, 246), mix(214, 215), mix(235, 255)));
             painter.drawText(origin, label);
         }
         if (arrow_alpha > 0.01) {
@@ -718,6 +798,7 @@ private:
     Pad pad;
     std::unique_ptr<SettingsMenu> menu;
     QImage menu_image, frame, logo, glow, rim, arrow;
+    bool logo_white = false;
     QMediaPlayer* player{};
     QElapsedTimer since_frame;
     QString family;

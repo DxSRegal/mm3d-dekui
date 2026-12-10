@@ -431,8 +431,13 @@ struct Overlay::Impl {
     std::uint32_t location_generation{0};
     std::string location_name;
     unsigned menu_events{};
-    ImGuiID last_hovered{}, last_focused{}, sound_id{}, left_id{};
-    double sound_time{-1.0}, left_time{-1.0};
+    // Hover sound: a widget must stay under a moving mouse for a moment before it is heard, the
+    // same widget is not heard again within 1.5 s, and any two sounds are 0.4 s apart.
+    struct Heard { ImGuiID id{}; double time{-10.0}; };
+    ImGuiID last_focused{}, pending_id{};
+    double pending_since{}, sound_time{-10.0}, nav_input_time{-10.0};
+    bool pending_moved{}, pending_played{};
+    std::array<Heard, 6> heard{};
     ImVec2 last_mouse{-1.f, -1.f};
     int notice{};
     double notice_until{};
@@ -3469,26 +3474,34 @@ const ImDrawData* Overlay::DrawMenu(unsigned width, unsigned height) {
     Frame(width, height);
     auto& state = *impl;
     const ImGuiContext& g = *state.context;
-    // A sound only comes from the mouse really moving onto another widget. Widgets sliding or
-    // scrolling under a resting cursor stay silent. Coming back to the same widget within a
-    // second is silent too, and two sounds are at least 0.25 s apart.
+    // A sound only comes from the mouse really moving onto a widget of the settings. Empty
+    // space, widgets sliding under a resting cursor and quick flicker between two widgets
+    // stay silent.
     const bool mouse_moved = g.IO.MousePos.x != state.last_mouse.x || g.IO.MousePos.y != state.last_mouse.y;
     state.last_mouse = g.IO.MousePos;
-    if (g.HoveredId != state.last_hovered) {
-        if (state.last_hovered) { state.left_id = state.last_hovered; state.left_time = g.Time; }
-        if (g.HoveredId && mouse_moved) {
-            const bool again = g.HoveredId == state.sound_id && g.HoveredId == state.left_id &&
-                               g.Time - state.left_time < 1.0;
-            if (!again && g.Time - state.sound_time >= 0.25) {
-                state.menu_events |= MenuMoved;
-                state.sound_id = g.HoveredId;
-                state.sound_time = g.Time;
-            }
+    if (g.HoveredId != state.pending_id) {
+        state.pending_id = g.HoveredId;
+        state.pending_since = g.Time;
+        state.pending_moved = mouse_moved;
+        state.pending_played = false;
+    }
+    if (state.pending_id && state.pending_moved && !state.pending_played &&
+        g.Time - state.pending_since >= 0.08) {
+        state.pending_played = true;
+        bool recent = false;
+        for (const auto& entry : state.heard)
+            if (entry.id == state.pending_id && g.Time - entry.time < 1.5) recent = true;
+        if (!recent && g.Time - state.sound_time >= 0.4) {
+            state.menu_events |= MenuMoved;
+            state.sound_time = g.Time;
+            std::rotate(state.heard.begin(), state.heard.end() - 1, state.heard.end());
+            state.heard[0] = {state.pending_id, g.Time};
         }
     }
-    state.last_hovered = g.HoveredId;
+    // Moving the focus is only heard when a key or the controller moved it.
     if (g.NavId && g.NavCursorVisible) {
-        if (g.NavId != state.last_focused) state.menu_events |= MenuMoved;
+        if (g.NavId != state.last_focused && g.Time - state.nav_input_time < 0.4)
+            state.menu_events |= MenuMoved;
         state.last_focused = g.NavId;
     }
     if ((g.IO.MouseClicked[0] && g.HoveredId) || g.NavActivateId)
@@ -3498,6 +3511,7 @@ const ImDrawData* Overlay::DrawMenu(unsigned width, unsigned height) {
 bool Overlay::MenuGamepad(MenuKey key, bool down) {
     auto& state = *impl;
     ImGui::SetCurrentContext(state.context);
+    if (down) state.nav_input_time = state.context->Time;
     auto& nav = state.nav;
     const bool inside = MenuNav::Busy();
     if (state.mods_only && key == MenuKey::Cancel && down && !inside) return false;

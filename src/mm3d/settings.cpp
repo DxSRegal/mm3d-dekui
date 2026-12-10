@@ -175,7 +175,6 @@ bool Settings::Load(const QString& path) {
     disable_tatl_reminders=object.value("disable_tatl_reminders").toBool(false);
     // A new key: the code box is off until the player turns it on.
     show_bomber_code=object.value("show_bomber_code_box").toBool(false);
-    show_location_title=object.value("show_location_title").toBool(true);
     {
         const auto levels=object.value("sound_volume").toArray();
         for(int i=0;i<int(sound_volume.size());++i)
@@ -653,7 +652,6 @@ bool Settings::Save(const QString& path) const {
     object.insert("disable_bomber_approach",disable_bomber_approach);
     object.insert("disable_tatl_reminders",disable_tatl_reminders);
     object.insert("show_bomber_code_box",show_bomber_code);
-    object.insert("show_location_title",show_location_title);
     {
         QJsonArray levels;
         for(const int level:sound_volume)levels.append(level);

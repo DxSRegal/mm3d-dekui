@@ -67,7 +67,6 @@
 #include "mm3d/fog.h"
 #include "mm3d/bottle_healing.h"
 #include "mm3d/bomber_code.h"
-#include "mm3d/location_title.h"
 #ifndef __ANDROID__
 #include "mm3d/game_folder.h"
 #include "mm3d/mods.h"
@@ -148,7 +147,6 @@ void ApplyPresentationSettings(const Settings& settings) {
     Music::muted.store(settings.mute_music);
     for(unsigned i=0;i<Music::Groups;++i)Music::group_volume[i].store(settings.sound_volume[i]/100.f);
     BomberCode::enabled.store(settings.show_bomber_code);
-    LocationTitle::enabled.store(settings.show_location_title);
     Music::disable_low_health_beep.store(settings.disable_low_health_beep);
     TatlReminders::disabled.store(settings.disable_tatl_reminders);
     SingleScreenText::enabled.store(settings.single_screen_text);
@@ -427,9 +425,6 @@ static void EditAtlasGrid(Profiles::Profile::AtlasGrid& grid, ImTextureID textur
 struct Overlay::Impl {
     const Vulkan::Instance* instance{}; // Null for the menu shown before a game runs.
     bool menu_only{}, menu_closed{}, mods_only{};
-    double location_start{-100.0};
-    std::uint32_t location_generation{0};
-    std::string location_name;
     unsigned menu_events{};
     // Hover sound: a widget must stay under a moving mouse for a moment before it is heard, the
     // same widget is not heard again within 1.5 s, and any two sounds are 0.4 s apart.
@@ -753,42 +748,6 @@ void Overlay::Frame(unsigned width, unsigned height) {
             draw->AddRectFilled({pos.x-padding,pos.y-padding},
                 {pos.x+size.x+padding,pos.y+size.y+padding},IM_COL32(0,0,0,170),5.f*scale);
             draw->AddText(ImGui::GetFont(),font_size,pos,IM_COL32(255,255,255,255),label);
-        }
-        if(!overlay_visible.load()) {
-            if(const auto generation=LocationTitle::generation.load();generation!=state.location_generation) {
-                state.location_generation=generation;
-                state.location_start=now;
-                const int area=LocationTitle::scene.load();
-                state.location_name=area>=0?DiscordArea::Describe(area).area:"";
-            }
-            constexpr double fade_in=2.2,hold=3.0,fade_out=1.6;
-            const double t=now-state.location_start;
-            if(LocationTitle::enabled.load()&&!state.location_name.empty()&&t>=0&&t<fade_in+hold+fade_out) {
-                const auto ease=[](double x){x=std::clamp(x,0.0,1.0);return x*x*(3-2*x);};
-                const double visible=t<fade_in?ease(t/fade_in):t<fade_in+hold?1.0:1.0-ease((t-fade_in-hold)/fade_out);
-                const double line=ease(t/(fade_in+0.6));
-                const float h=float(height);
-                const float wanted=h*62.f/1080.f;
-                // Drawn at the size it was baked at (or the closest one), so every pixel stays sharp.
-                float text_size=wanted;
-                ImFont* font=state.fonts.PlaceFor(wanted,text_size);
-                if(!font){font=ImGui::GetFont();text_size=wanted;}
-                const float x=std::round(float(width)*90.f/1920.f+float(-26.0*(1-ease(t/fade_in)))*h/1080.f);
-                // Below the hearts and the magic meter, wherever the HUD settings have put them.
-                const float edge=HudAdjustments::upper_left_bottom.load();
-                const float y=std::round(std::clamp(edge>0?h*(edge+6.f)/240.f:h*0.195f,h*0.03f,h*0.7f));
-                const auto size=font->CalcTextSizeA(text_size,FLT_MAX,0,state.location_name.c_str());
-                const int a=int(255*visible);
-                // A faint shade keeps the name readable on bright scenes.
-                draw->AddRectFilledMultiColor({0,y-size.y*.8f},{float(width)*.6f,y+size.y*1.9f},
-                    IM_COL32(0,0,0,int(95*visible)),IM_COL32(0,0,0,0),IM_COL32(0,0,0,0),IM_COL32(0,0,0,int(95*visible)));
-                const float shadow=std::max(1.f,std::round(h*2.f/1080.f));
-                draw->AddText(font,text_size,{x+shadow,y+shadow},IM_COL32(0,0,0,int(140*visible)),state.location_name.c_str());
-                draw->AddText(font,text_size,{x,y},IM_COL32(236,227,208,a),state.location_name.c_str());
-                const float line_y=std::round(y+size.y+h*8.f/1080.f);
-                draw->AddRectFilled({x,line_y},{x+size.x*float(line),line_y+std::max(2.f,h*3.f/1080.f)},
-                    IM_COL32(236,227,208,int(200*visible)));
-            }
         }
         if(const int code=BomberCode::shown.load();code>0&&!overlay_visible.load()) {
             const auto label="Bombers' code: "+std::to_string(code);
@@ -1340,11 +1299,6 @@ void Overlay::Frame(unsigned width, unsigned height) {
                 state.status=state.settings.Save(state.directory+"presentation.json")?"QOL setting saved":"QOL save FAILED";
             }
             help_text("While you are in East Clock Town, shows the current code for the Bombers' hideout in a corner of the screen. You still enter it yourself. Off by default.");
-            if(ImGui::Checkbox("Show the area name",&state.settings.show_location_title)) {
-                LocationTitle::enabled.store(state.settings.show_location_title);
-                state.status=state.settings.Save(state.directory+"presentation.json")?"QOL setting saved":"QOL save FAILED";
-            }
-            help_text("Shows the name of the area in the top left corner when you enter it, fading in slowly."); 
         };
         const auto difficulty_controls=[&]() {
             int multiplier=state.settings.damage_multiplier;
